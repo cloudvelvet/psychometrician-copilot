@@ -44,6 +44,9 @@ test("copilot recommends ordinal CFA, IRT, invariance, and DIF for a grouped Lik
   assert.ok(consultation.academicDefense.validationPlan.some((step) => step.phase.includes("사례 기반")));
   assert.ok(consultation.academicDefense.validationPlan.every((step) => step.successThreshold));
   assert.ok(consultation.academicDefense.comparisonMatrix.some((row) => row.criterion.includes("고위험")));
+  assert.equal(consultation.studentWorkflow.audience, "psychology_graduate_student");
+  assert.ok(consultation.studentWorkflow.weekPlan.some((step) => step.title.includes("방법 섹션")));
+  assert.ok(consultation.studentWorkflow.advisorQuestions.some((question) => question.includes("측정동일성")));
   assert.equal(Object.isFrozen(consultation), true);
 });
 
@@ -81,6 +84,8 @@ test("study packet organizes a fully specified grouped Likert study", () => {
   assert.ok(packet.operationalPlan.deliverables.some((item) => item.includes("측정모형")));
   assert.ok(packet.academicDefense.differentiation.some((item) => item.includes("누락 입력")));
   assert.ok(packet.academicDefense.comparisonMatrix.some((row) => row.thisCopilot.includes("차단 조건")));
+  assert.ok(packet.studentWorkflow.methodSectionStarter.includes("workplace wellbeing"));
+  assert.ok(packet.studentWorkflow.advisorQuestions.length > 0);
   assert.ok(packet.boundaryChecklist.some((item) => item.includes("R 코드 실행 결과가 아닙니다")));
   assert.equal(Object.isFrozen(packet), true);
 });

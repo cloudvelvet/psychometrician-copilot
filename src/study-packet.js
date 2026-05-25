@@ -14,6 +14,7 @@ export function createStudyPacket(consultation) {
     itemFactorMap: buildItemFactorMap(context),
     operationalPlan: buildPacketOperationalPlan(consultation.operationalPlan),
     academicDefense: buildPacketAcademicDefense(consultation.academicDefense),
+    studentWorkflow: buildPacketStudentWorkflow(consultation.studentWorkflow),
     analysisSequence: (consultation.recommendedAnalyses ?? []).map((analysis, index) => ({
       step: index + 1,
       title: analysis.title,
@@ -27,6 +28,21 @@ export function createStudyPacket(consultation) {
     nextInputs: buildNextInputs(consultation),
     boundaryChecklist: buildBoundaryChecklist(consultation)
   });
+}
+
+function buildPacketStudentWorkflow(workflow) {
+  if (!workflow) {
+    return null;
+  }
+  return {
+    thesisUse: workflow.thesisUse,
+    nextMilestone: workflow.nextMilestone,
+    weekPlan: [...(workflow.weekPlan ?? [])],
+    advisorQuestions: [...(workflow.advisorQuestions ?? [])],
+    methodSectionStarter: workflow.methodSectionStarter,
+    commonMistakes: [...(workflow.commonMistakes ?? [])],
+    confidenceNote: workflow.confidenceNote
+  };
 }
 
 function buildPacketAcademicDefense(defense) {

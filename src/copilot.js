@@ -27,6 +27,7 @@ export function createCopilotConsultation(input = {}, options = {}) {
   const critic = buildCritic({ context, uncertain, recommendedAnalyses, codeTemplates });
   const operationalPlan = buildOperationalPlan({ context, known, uncertain, recommendedAnalyses, critic });
   const academicDefense = buildAcademicDefense({ context, recommendedAnalyses, evidence, critic });
+  const studentWorkflow = buildStudentWorkflow({ context, uncertain, recommendedAnalyses, operationalPlan, critic });
 
   return deepFreeze({
     schemaVersion: "psychometric_copilot_v1",
@@ -41,6 +42,7 @@ export function createCopilotConsultation(input = {}, options = {}) {
     codeTemplates,
     operationalPlan,
     academicDefense,
+    studentWorkflow,
     reportingGuidance,
     limitations,
     critic,
@@ -93,6 +95,102 @@ export function normalizeStudyContext(input = {}) {
     resultsProvided: Boolean(input.results ?? input.fitIndices ?? input.outputTable),
     highStakes: Boolean(input.highStakes) || isHighStakesUse(scoreUse) || normalizeConsequenceLevel(input.consequenceLevel) === "high" || containsHighStakes(input)
   };
+}
+
+function buildStudentWorkflow({ context, uncertain, recommendedAnalyses, operationalPlan, critic }) {
+  const ids = new Set(recommendedAnalyses.map((analysis) => analysis.id));
+  const primary = recommendedAnalyses[0]?.title ?? "study design intake";
+  return {
+    audience: "psychology_graduate_student",
+    thesisUse: "척도개발, 척도 타당화, 조직진단 자료 분석, 방법론 과제의 분석 전 점검표로 사용하세요.",
+    nextMilestone: critic.warnings.some((warning) => warning.blocking)
+      ? "지도교수에게 보여주기 전에 차단 조건을 먼저 정리하세요."
+      : uncertain.length > 0
+        ? "누락 입력을 채운 뒤 분석계획 초안을 지도교수에게 가져가세요."
+        : "연구 패킷을 방법 섹션 초안과 분석 회의 자료로 바꾸세요.",
+    weekPlan: buildStudentWeekPlan(context, ids, primary),
+    advisorQuestions: buildStudentAdvisorQuestions(context, ids, uncertain),
+    methodSectionStarter: buildMethodSectionStarter(context, primary),
+    commonMistakes: buildStudentCommonMistakes(context, ids),
+    confidenceNote: operationalPlan.decision === "ready_for_review"
+      ? "입력은 비교적 충분하지만 최종 분석 결정은 원자료와 지도교수 검토 후 고정하세요."
+      : "현재 출력은 잠정 분석계획입니다. 빠진 정보가 남아 있으면 결과 해석보다 설계 보강이 먼저입니다."
+  };
+}
+
+function buildStudentWeekPlan(context, ids, primary) {
+  return [
+    {
+      label: "1단계",
+      title: "연구 질문과 점수 사용 목적 고정",
+      task: context.purpose && context.intendedUse
+        ? "현재 목적 문장을 지도교수 피드백용으로 다듬으세요."
+        : "연구 목적, 구성개념, 점수 사용 목적을 한 문단으로 작성하세요."
+    },
+    {
+      label: "2단계",
+      title: "데이터 사전 만들기",
+      task: context.itemIdsGenerated
+        ? "item1 같은 임시 이름을 실제 컬럼명, 역채점, 하위요인 매핑으로 교체하세요."
+        : "문항명, 역채점 여부, 하위요인, 응답범위를 표로 정리하세요."
+    },
+    {
+      label: "3단계",
+      title: `${primary} 준비`,
+      task: ids.has("ordinal_cfa") || ids.has("cfa")
+        ? "CFA를 돌리기 전 결측, 범주 분포, 문항-요인표, 대안모형 기준을 준비하세요."
+        : "탐색 단계라면 EFA/차원성 점검 기준과 회전 방법을 먼저 정하세요."
+    },
+    {
+      label: "4단계",
+      title: "방법 섹션 초안 작성",
+      task: "분석 순서, 제외 기준, 신뢰도/타당도 근거, 해석 경계를 문장으로 남기세요."
+    }
+  ];
+}
+
+function buildStudentAdvisorQuestions(context, ids, uncertain) {
+  const questions = [
+    "이 척도의 점수 사용 목적을 연구 보고로 제한해도 괜찮을까요?",
+    "표본 수와 문항 수를 고려할 때 지금 단계에서 CFA까지 가도 될까요?",
+    "신뢰도 계수 외에 어떤 타당도 근거를 최소한으로 보고해야 할까요?"
+  ];
+  if (uncertain.length > 0) {
+    questions.unshift(`현재 가장 먼저 채워야 할 정보가 '${uncertain[0].question}'로 보이는데, 이 순서가 맞을까요?`);
+  }
+  if (ids.has("measurement_invariance")) {
+    questions.push("집단 평균을 비교하기 전에 어느 수준의 측정동일성을 최소 기준으로 삼을까요?");
+  }
+  if (context.goal === "cut_score" || ids.has("norms_cut_scores")) {
+    questions.push("절단점이나 규준을 주장하려면 어떤 외부 준거 또는 표준설정 절차가 필요할까요?");
+  }
+  if (context.highStakes) {
+    questions.push("이 사용 맥락은 고위험으로 보이는데 연구 과제 범위에서 제외해야 할까요?");
+  }
+  return uniqueStrings(questions).slice(0, 6);
+}
+
+function buildMethodSectionStarter(context, primary) {
+  const construct = context.construct ?? "the target construct";
+  const population = context.targetPopulation ?? "the target population";
+  const itemText = context.itemCount ? `${context.itemCount} items` : "the planned item set";
+  const scaleText = context.responseScale
+    ? `${context.responseScale.min}-${context.responseScale.max} response scale`
+    : "ordered response scale";
+  return `본 연구는 ${population}을 대상으로 ${construct} 척도의 측정 구조와 점수 사용 가능성을 검토하기 위해 ${itemText}으로 구성된 ${scaleText} 자료를 분석한다. 분석은 ${primary}을 출발점으로 하며, 결측과 응답 범주 분포를 확인한 뒤 신뢰도 및 타당도 근거를 단계적으로 보고한다.`;
+}
+
+function buildStudentCommonMistakes(context, ids) {
+  return [
+    "Cronbach's alpha 하나로 척도가 타당하다고 쓰지 않기",
+    "fit index cutoff만 보고 모형을 합격/불합격 처리하지 않기",
+    context.groupComparison || ids.has("measurement_invariance")
+      ? "측정동일성 없이 집단 평균 차이를 바로 해석하지 않기"
+      : "집단 비교가 아니더라도 대상집단과 표집틀을 생략하지 않기",
+    context.itemIdsGenerated
+      ? "실제 문항명과 역채점 정보를 넣기 전 R 코드를 실행하지 않기"
+      : "데이터 사전과 분석 코드의 문항 순서가 같은지 확인하기"
+  ];
 }
 
 function buildAcademicDefense({ context, recommendedAnalyses, evidence, critic }) {

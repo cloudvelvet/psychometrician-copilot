@@ -896,6 +896,7 @@ function renderConsultation() {
 
       ${renderConsultationDecisionBoard(consultation)}
       ${renderOperationalPlan(consultation.operationalPlan)}
+      ${renderStudentWorkflow(consultation.studentWorkflow)}
       ${renderAcademicDefense(consultation.academicDefense)}
       ${renderUseBoundaryPanel("consultation")}
       ${renderConsultationBrief(consultation, { completion, errors, flags })}
@@ -1090,6 +1091,49 @@ function renderOperationalPlan(plan) {
         <strong>에스컬레이션</strong>
         <p>${escapeHtml(plan.escalation)}</p>
       </div>
+    </section>
+  `;
+}
+
+function renderStudentWorkflow(workflow) {
+  return `
+    <section class="result-section student-workflow">
+      <div class="student-header">
+        <div>
+          <p class="eyebrow">Graduate Student Workflow</p>
+          <h3>대학원생용 다음 단계</h3>
+          <p>${escapeHtml(workflow.thesisUse)}</p>
+        </div>
+        <strong>${escapeHtml(workflow.nextMilestone)}</strong>
+      </div>
+      <div class="student-week-grid">
+        ${workflow.weekPlan.map((step) => `
+          <article class="student-step">
+            <span>${escapeHtml(step.label)}</span>
+            <strong>${escapeHtml(step.title)}</strong>
+            <p>${escapeHtml(step.task)}</p>
+          </article>
+        `).join("")}
+      </div>
+      <div class="student-two-column">
+        <article class="student-note">
+          <span>지도교수에게 물어볼 질문</span>
+          <ul>
+            ${workflow.advisorQuestions.slice(0, 5).map((question) => `<li>${escapeHtml(question)}</li>`).join("")}
+          </ul>
+        </article>
+        <article class="student-note">
+          <span>흔한 실수</span>
+          <ul>
+            ${workflow.commonMistakes.map((mistake) => `<li>${escapeHtml(mistake)}</li>`).join("")}
+          </ul>
+        </article>
+      </div>
+      <article class="method-starter">
+        <span>방법 섹션 문장 초안</span>
+        <p>${escapeHtml(workflow.methodSectionStarter)}</p>
+        <small>${escapeHtml(workflow.confidenceNote)}</small>
+      </article>
     </section>
   `;
 }
@@ -1658,10 +1702,24 @@ function renderStudyPacket(consultation) {
           </article>
         ` : ""}
 
-        ${packet.academicDefense ? `
+        ${packet.studentWorkflow ? `
           <article class="packet-card wide">
             <div class="packet-card-title">
               <span>06</span>
+              <h4>대학원생 실행 메모</h4>
+            </div>
+            <div class="packet-operational">
+              <p><strong>${escapeHtml(packet.studentWorkflow.nextMilestone)}</strong></p>
+              <p>${escapeHtml(packet.studentWorkflow.methodSectionStarter)}</p>
+              ${renderPacketChecklist(packet.studentWorkflow.advisorQuestions)}
+            </div>
+          </article>
+        ` : ""}
+
+        ${packet.academicDefense ? `
+          <article class="packet-card wide">
+            <div class="packet-card-title">
+              <span>07</span>
               <h4>교수 검토 대응 메모</h4>
             </div>
             <div class="packet-operational">
@@ -1685,7 +1743,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>07</span>
+            <span>08</span>
             <h4>분석 순서</h4>
           </div>
           <ol class="packet-sequence">
@@ -1701,7 +1759,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>08</span>
+            <span>09</span>
             <h4>누락 정보</h4>
           </div>
           ${renderPacketChecklist(packet.missingInformation, "현재 추가 필수 정보는 없습니다. 그래도 실제 원자료의 결측과 범주 분포는 분석 전에 다시 확인하세요.")}
@@ -1709,7 +1767,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>09</span>
+            <span>10</span>
             <h4>보고문 체크리스트</h4>
           </div>
           ${renderPacketChecklist(packet.reportingChecklist)}
@@ -1717,7 +1775,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>10</span>
+            <span>11</span>
             <h4>다음 입력해야 할 정보</h4>
           </div>
           ${renderPacketChecklist(packet.nextInputs)}
@@ -1725,7 +1783,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card wide">
           <div class="packet-card-title">
-            <span>11</span>
+            <span>12</span>
             <h4>R 코드 템플릿</h4>
           </div>
           ${packet.codeTemplates.length === 0
@@ -1745,7 +1803,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card wide boundary-card">
           <div class="packet-card-title">
-            <span>12</span>
+            <span>13</span>
             <h4>에이전트 경계</h4>
           </div>
           ${renderPacketChecklist(packet.boundaryChecklist)}

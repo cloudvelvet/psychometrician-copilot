@@ -295,6 +295,11 @@ h4 {
   background: var(--panel-strong);
 }
 
+.side-card.student {
+  border-color: #c9d7e6;
+  background: #f9fbfd;
+}
+
 .card-label {
   display: block;
   margin-bottom: 8px;
@@ -1475,6 +1480,111 @@ input:disabled {
 
 .operational-footer strong {
   font-size: 12px;
+}
+
+.student-workflow {
+  display: grid;
+  gap: 13px;
+  border-color: #c9d7e6;
+  background:
+    linear-gradient(180deg, #ffffff, #f9fbfd);
+}
+
+.student-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.55fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.student-header h3 {
+  margin-bottom: 7px;
+  font-size: 17px;
+}
+
+.student-header p {
+  margin: 0;
+  color: #31414a;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.student-header > strong {
+  border-left: 1px solid var(--line);
+  color: var(--blue);
+  padding-left: 13px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.student-week-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.student-step,
+.student-note,
+.method-starter {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 11px;
+}
+
+.student-step span,
+.student-note span,
+.method-starter span {
+  color: var(--blue);
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.student-step strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.student-step p,
+.method-starter p {
+  margin: 6px 0 0;
+  color: #31414a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.student-two-column {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.student-note ul {
+  display: grid;
+  gap: 6px;
+  margin: 9px 0 0;
+  padding-left: 16px;
+}
+
+.student-note li {
+  color: #31414a;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.method-starter {
+  background: #fbfdfc;
+}
+
+.method-starter small {
+  display: block;
+  margin-top: 7px;
+  color: var(--teal-deep);
+  font-size: 11px;
+  font-weight: 800;
 }
 
 .academic-defense {
@@ -2907,6 +3017,9 @@ input:disabled {
   .operational-header,
   .track-grid,
   .gate-grid,
+  .student-header,
+  .student-week-grid,
+  .student-two-column,
   .defense-grid,
   .agent-panel-header,
   .agent-grid,
@@ -2954,6 +3067,13 @@ input:disabled {
   }
 
   .operational-readiness {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+    padding-left: 0;
+  }
+
+  .student-header > strong {
     border-left: 0;
     border-top: 1px solid var(--line);
     padding-top: 12px;
