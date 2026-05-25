@@ -224,7 +224,13 @@ h4 {
   gap: 8px;
 }
 
-.side-metrics span {
+.student-steps {
+  display: grid;
+  gap: 8px;
+}
+
+.side-metrics span,
+.student-steps span {
   display: grid;
   min-width: 0;
   min-height: 70px;
@@ -240,10 +246,20 @@ h4 {
   box-shadow: var(--shadow-soft);
 }
 
-.side-metrics strong {
+.side-metrics strong,
+.student-steps strong {
   color: var(--text);
   font-size: 23px;
   line-height: 1;
+}
+
+.student-steps span {
+  grid-template-columns: 32px minmax(0, 1fr);
+  min-height: 48px;
+  align-items: center;
+  align-content: center;
+  background: #fbfdfc;
+  color: #31414a;
 }
 
 .mode-tabs {
@@ -1331,7 +1347,6 @@ input:disabled {
 
 .focus-step-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 9px;
 }
 
@@ -3074,18 +3089,19 @@ input:disabled {
   }
 
   .work-panel {
-    order: 1;
-  }
-
-  .result-panel {
     order: 2;
   }
 
-  .side-panel {
+  .result-panel {
     order: 3;
   }
 
-  .side-metrics {
+  .side-panel {
+    order: 1;
+  }
+
+  .side-metrics,
+  .student-steps {
     grid-template-columns: 1fr;
   }
 

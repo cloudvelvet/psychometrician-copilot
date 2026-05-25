@@ -884,6 +884,7 @@ function renderConsultation() {
         </span>
       </header>
 
+      ${renderConsultationDecisionBoard(consultation)}
       ${renderReportToolbar([
         { label: "요약 복사", action: "copy_brief" },
         { label: "패킷 보기", action: "jump_to_packet" },
@@ -893,8 +894,6 @@ function renderConsultation() {
         { label: "PDF 저장", action: "export_report" },
         { label: "입력 수정", action: "edit_inputs" }
       ])}
-
-      ${renderConsultationDecisionBoard(consultation)}
       ${renderStudentWorkflow(consultation.studentWorkflow)}
       ${renderConsultationDetails(consultation, { completion, errors, flags })}
       ${renderReviewNotes(consultation.academicDefense, "consultation")}
@@ -910,12 +909,12 @@ function renderConsultationCoach(consultation) {
   nodes.consultCoach.innerHTML = `
     <div class="intake-coach-header">
       <div>
-        <p class="eyebrow">Intake Coach</p>
+        <p class="eyebrow">What to fill in next</p>
         <h3>${escapeHtml(coach.title)}</h3>
         <p>${escapeHtml(coach.summary)}</p>
       </div>
       <div class="coach-score ${escapeHtml(coach.state)}">
-        <span>Readiness</span>
+        <span>Study setup</span>
         <strong>${coach.completion}%</strong>
         ${renderBar(coach.completion)}
       </div>
@@ -1074,7 +1073,7 @@ function renderOperationalPlan(plan) {
     <section class="result-section operational-board">
       <div class="operational-header">
         <div>
-          <p class="eyebrow">Operational Utility</p>
+          <p class="eyebrow">Study checklist</p>
           <h3>${escapeHtml(plan.headline)}</h3>
           <p>${escapeHtml(plan.immediateUse)}</p>
         </div>
@@ -1352,12 +1351,10 @@ function renderConsultationDecisionBoard(consultation) {
   const primaryBody = primary?.rationale ?? "연구 목적, 구성개념, 문항 수, 표본 수를 먼저 입력해야 분석 계획을 만들 수 있습니다.";
   const primaryMeta = primary ? `${priorityLabel(primary.priority)} · ${confidenceLabel(primary.confidence)}` : "입력 필요";
   const taskTitle = task?.title ?? "연구 패킷 검토";
-  const taskBody = task?.body ?? "현재 입력으로 생성된 연구 패킷과 R 템플릿을 확인하세요.";
+  const taskBody = beginnerTaskBody(task);
   const taskMeta = task?.fieldId ? "입력칸으로 이동 가능" : "패킷 검토";
   const warningTitle = warning ? warningDisplayTitle(warning.message) : "자동 통과 기준은 없습니다";
-  const warningBody = warning
-    ? "이 조건은 추천 분석의 해석 범위와 실행 가능성을 제한합니다."
-    : "적합도 지수와 신뢰도 계수는 절대적 합격 기준이 아니라 맥락 속에서 보고해야 합니다.";
+  const warningBody = beginnerWarningBody(warning);
   const warningMeta = warning ? warningSeverityLabel(warning.severity) : "해석 경계";
   const warningTone = warning?.severity === "error" ? "danger" : "watch";
   const missingCount = consultation.uncertain.length;
@@ -1385,7 +1382,7 @@ function renderConsultationDecisionBoard(consultation) {
         <article class="focus-step now">
           <span>2. 그 다음 분석</span>
           <strong>${escapeHtml(primaryTitle)}</strong>
-          <p>${escapeHtml(primaryBody)}</p>
+          <p>${escapeHtml(beginnerAnalysisBody(primary))}</p>
           <div class="decision-card-footer">
             <small>${escapeHtml(primaryMeta)}</small>
           </div>
@@ -1401,6 +1398,36 @@ function renderConsultationDecisionBoard(consultation) {
       </div>
     </section>
   `;
+}
+
+function beginnerTaskBody(task) {
+  if (!task) {
+    return "현재 입력으로 생성된 연구 패킷과 방법 섹션 초안을 확인하세요.";
+  }
+  if (task.fieldId) {
+    return "왼쪽 입력칸에서 이 정보를 채우면 추천 분석이 더 정확해집니다.";
+  }
+  return task.body;
+}
+
+function beginnerAnalysisBody(analysis) {
+  if (!analysis) {
+    return "왼쪽에서 연구 목적, 문항 수, 표본 수를 더 채우면 추천 분석이 나옵니다.";
+  }
+  return "원자료를 해석하기 전에 이 분석부터 준비하면 됩니다. 자세한 이유는 아래 상세 보기에 접어두었습니다.";
+}
+
+function beginnerWarningBody(warning) {
+  if (!warning) {
+    return "이 도구는 진단이나 선발 판단이 아니라 연구 준비를 돕는 용도입니다.";
+  }
+  if (warning.id === "placeholder_code") {
+    return "생성된 코드는 예시입니다. 실제 데이터명과 문항 ID로 바꾼 뒤 실행해야 합니다.";
+  }
+  if (warning.severity === "error") {
+    return "이 조건은 분석 전에 먼저 해결해야 합니다. 그대로 해석하면 위험합니다.";
+  }
+  return "해석 전에 확인해야 할 주의사항이 있습니다. 아래 검토 메모에서 더 볼 수 있습니다.";
 }
 
 function renderConsultationPipeline(analyses) {
@@ -1455,8 +1482,8 @@ function renderConsultationChat(consultation) {
     <section class="ai-panel">
       <div class="ai-panel-header">
         <div>
-          <p class="eyebrow">Agent Work Queue</p>
-          <h3>상담 작업 큐</h3>
+          <p class="eyebrow">Your next tasks</p>
+          <h3>다음 작업 목록</h3>
         </div>
         <span>deterministic</span>
       </div>
