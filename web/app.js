@@ -870,9 +870,9 @@ function renderConsultation() {
         { label: "입력 수정", action: "edit_inputs" }
       ])}
 
+      ${renderConsultationDecisionBoard(consultation)}
       ${renderConsultationBrief(consultation, { completion, errors, flags })}
       ${renderConsultationScorecard(consultation, { completion, errors, flags })}
-      ${renderConsultationDecisionBoard(consultation)}
       ${renderConsultationPipeline(consultation.recommendedAnalyses)}
       ${renderConsultationChat(consultation)}
       ${renderStudyPacket(consultation)}
@@ -999,7 +999,7 @@ function renderConsultationBrief(consultation, { completion, errors, flags }) {
   return `
     <section class="report-hero consult-hero">
       <div class="report-hero-main">
-        <p class="eyebrow">Executive Analysis Briefing</p>
+        <p class="eyebrow">Briefing</p>
         <h3>${escapeHtml(verdict)}</h3>
         <p>${escapeHtml(summary)}</p>
         <div class="briefing-meta">
@@ -1070,46 +1070,46 @@ function renderConsultationDecisionBoard(consultation) {
   const task = buildConsultationTaskQueue(consultation)[0];
   const warning = consultation.critic.warnings.find((item) => item.severity === "error") ??
     consultation.critic.warnings[0];
-  const cards = [
-    {
-      tone: "now",
-      label: "지금",
-      title: primary ? analysisDisplayTitle(primary) : "설계 정보 보강",
-      body: primary?.rationale ?? "연구 목적, 구성개념, 문항 수, 표본 수를 먼저 입력해야 분석 계획을 만들 수 있습니다.",
-      meta: primary ? `${priorityLabel(primary.priority)} · ${confidenceLabel(primary.confidence)}` : "입력 필요"
-    },
-    {
-      tone: task?.tone ?? "next",
-      label: "다음",
-      title: task?.title ?? "연구 패킷 검토",
-      body: task?.body ?? "현재 입력으로 생성된 연구 패킷과 R 템플릿을 확인하세요.",
-      meta: task?.fieldId ? "입력칸으로 이동 가능" : "패킷 검토",
-      fieldId: task?.fieldId
-    },
-    {
-      tone: warning?.severity === "error" ? "danger" : "watch",
-      label: "주의",
-      title: warning ? warningDisplayTitle(warning.message) : "자동 통과 기준은 없습니다",
-      body: warning
-        ? "이 조건은 추천 분석의 해석 범위와 실행 가능성을 제한합니다."
-        : "적합도 지수와 신뢰도 계수는 절대적 합격 기준이 아니라 맥락 속에서 보고해야 합니다.",
-      meta: warning ? warningSeverityLabel(warning.severity) : "해석 경계"
-    }
-  ];
+  const primaryTitle = primary ? analysisDisplayTitle(primary) : "설계 정보 보강";
+  const primaryBody = primary?.rationale ?? "연구 목적, 구성개념, 문항 수, 표본 수를 먼저 입력해야 분석 계획을 만들 수 있습니다.";
+  const primaryMeta = primary ? `${priorityLabel(primary.priority)} · ${confidenceLabel(primary.confidence)}` : "입력 필요";
+  const taskTitle = task?.title ?? "연구 패킷 검토";
+  const taskBody = task?.body ?? "현재 입력으로 생성된 연구 패킷과 R 템플릿을 확인하세요.";
+  const taskMeta = task?.fieldId ? "입력칸으로 이동 가능" : "패킷 검토";
+  const warningTitle = warning ? warningDisplayTitle(warning.message) : "자동 통과 기준은 없습니다";
+  const warningBody = warning
+    ? "이 조건은 추천 분석의 해석 범위와 실행 가능성을 제한합니다."
+    : "적합도 지수와 신뢰도 계수는 절대적 합격 기준이 아니라 맥락 속에서 보고해야 합니다.";
+  const warningMeta = warning ? warningSeverityLabel(warning.severity) : "해석 경계";
+  const warningTone = warning?.severity === "error" ? "danger" : "watch";
 
   return `
-    <section class="result-section decision-board" aria-label="Consultation decisions">
-      ${cards.map((card) => `
-        <article class="decision-card ${escapeHtml(card.tone)}">
-          <span>${escapeHtml(card.label)}</span>
-              <strong>${escapeHtml(card.title)}</strong>
-              <p>${escapeHtml(card.body)}</p>
-              <div class="decision-card-footer">
-                <small>${escapeHtml(card.meta)}</small>
-            ${card.fieldId ? `<button type="button" class="report-tool" data-report-action="focus_field" data-field-target="${escapeHtml(card.fieldId)}">입력</button>` : ""}
+    <section class="result-section decision-board consultation-focus" aria-label="Consultation decisions">
+      <article class="focus-primary">
+        <span>지금 볼 것</span>
+        <strong>${escapeHtml(primaryTitle)}</strong>
+        <p>${escapeHtml(primaryBody)}</p>
+        <small>${escapeHtml(primaryMeta)}</small>
+      </article>
+      <div class="focus-secondary">
+        <article class="focus-note ${escapeHtml(task?.tone ?? "next")}">
+          <span>다음 행동</span>
+          <strong>${escapeHtml(taskTitle)}</strong>
+          <p>${escapeHtml(taskBody)}</p>
+          <div class="decision-card-footer">
+            <small>${escapeHtml(taskMeta)}</small>
+            ${task?.fieldId ? `<button type="button" class="report-tool" data-report-action="focus_field" data-field-target="${escapeHtml(task.fieldId)}">입력</button>` : ""}
           </div>
         </article>
-      `).join("")}
+        <article class="focus-note ${escapeHtml(warningTone)}">
+          <span>주의</span>
+          <strong>${escapeHtml(warningTitle)}</strong>
+          <p>${escapeHtml(warningBody)}</p>
+          <div class="decision-card-footer">
+            <small>${escapeHtml(warningMeta)}</small>
+          </div>
+        </article>
+      </div>
     </section>
   `;
 }
@@ -1127,11 +1127,15 @@ function renderConsultationPipeline(analyses) {
   }
 
   return `
-    <section class="result-section analysis-pipeline">
-      <div class="section-title-row">
-        <h3>분석 파이프라인</h3>
-        <span class="count-badge">${analyses.length}</span>
-      </div>
+    <details class="result-section result-annex analysis-pipeline">
+      <summary class="annex-summary">
+        <div>
+          <h3>분석 파이프라인</h3>
+          <span>권장 분석 순서와 산출물을 펼쳐서 확인합니다.</span>
+        </div>
+        <strong>${analyses.length}</strong>
+      </summary>
+      <div class="annex-body">
       <div class="pipeline-list">
         ${visibleAnalyses.map((analysis, index) => `
           <article class="pipeline-item ${escapeHtml(analysis.priority)}">
@@ -1148,7 +1152,8 @@ function renderConsultationPipeline(analyses) {
         `).join("")}
       </div>
       ${hiddenCount > 0 ? `<p class="compact-note">나머지 ${hiddenCount}개 분석 후보는 아래 연구 패킷에서 확인하세요.</p>` : ""}
-    </section>
+      </div>
+    </details>
   `;
 }
 
@@ -2537,11 +2542,23 @@ function buildScoreSummary(highest, lowest) {
 }
 
 function renderReportToolbar(actions) {
+  const visibleActions = actions.slice(0, 4);
+  const hiddenActions = actions.slice(4);
   return `
     <div class="report-toolbar" aria-label="Report actions">
-      ${actions.map((action) => `
+      ${visibleActions.map((action) => `
         <button type="button" class="report-tool" data-report-action="${escapeHtml(action.action)}">${escapeHtml(action.label)}</button>
       `).join("")}
+      ${hiddenActions.length > 0 ? `
+        <details class="report-more">
+          <summary>더보기</summary>
+          <div class="report-more-menu">
+            ${hiddenActions.map((action) => `
+              <button type="button" class="report-tool" data-report-action="${escapeHtml(action.action)}">${escapeHtml(action.label)}</button>
+            `).join("")}
+          </div>
+        </details>
+      ` : ""}
     </div>
   `;
 }
