@@ -895,14 +895,14 @@ function renderConsultation() {
       ])}
 
       ${renderConsultationDecisionBoard(consultation)}
-      ${renderOperationalPlan(consultation.operationalPlan)}
       ${renderStudentWorkflow(consultation.studentWorkflow)}
-      ${renderAcademicDefense(consultation.academicDefense)}
-      ${renderUseBoundaryPanel("consultation")}
+      ${renderBeginnerSummary(consultation)}
+      ${renderOperationalPlan(consultation.operationalPlan)}
       ${renderConsultationBrief(consultation, { completion, errors, flags })}
       ${renderConsultationScorecard(consultation, { completion, errors, flags })}
       ${renderConsultationPipeline(consultation.recommendedAnalyses)}
       ${renderConsultationChat(consultation)}
+      ${renderReviewNotes(consultation.academicDefense, "consultation")}
       ${renderStudyPacket(consultation)}
       ${renderWarnings(consultation.critic.warnings)}
       ${renderEvidenceTopics(consultation.evidence)}
@@ -1138,14 +1138,42 @@ function renderStudentWorkflow(workflow) {
   `;
 }
 
+function renderBeginnerSummary(consultation) {
+  const missing = consultation.uncertain.slice(0, 3);
+  const primary = consultation.recommendedAnalyses[0];
+  return `
+    <section class="result-section beginner-summary">
+      <div>
+        <p class="eyebrow">처음 보는 사람용 요약</p>
+        <h3>지금은 결과 해석보다 분석 준비 단계입니다</h3>
+        <p>이 화면은 심리검사 결과를 판정하는 곳이 아니라, 척도개발/타당화 과제에서 어떤 정보를 더 모으고 어떤 분석부터 할지 정리하는 곳입니다.</p>
+      </div>
+      <div class="beginner-grid">
+        <article>
+          <span>먼저 할 일</span>
+          <strong>${escapeHtml(missing[0]?.question ?? "연구 패킷과 방법 섹션 초안을 확인하세요.")}</strong>
+        </article>
+        <article>
+          <span>그 다음</span>
+          <strong>${escapeHtml(primary ? analysisDisplayTitle(primary) : "설계 정보를 보강하세요.")}</strong>
+        </article>
+        <article>
+          <span>주의</span>
+          <strong>진단·선발 판단이 아니라 연구 보조용입니다.</strong>
+        </article>
+      </div>
+    </section>
+  `;
+}
+
 function renderAcademicDefense(defense) {
   return `
-    <details class="result-section result-annex academic-defense" open>
+    <details class="result-section result-annex academic-defense">
       <summary class="annex-summary">
         <div>
-          <p class="eyebrow">Advisor Defense</p>
-          <h3>교수 검토 대응</h3>
-          <span>포지셔닝, 근거 투명성, 검증 계획을 먼저 고정합니다.</span>
+          <p class="eyebrow">Review Notes</p>
+          <h3>검토 메모</h3>
+          <span>교수님께 설명하거나 보고서 경계를 확인할 때 펼쳐봅니다.</span>
         </div>
         <strong>${defense.evidencePolicy.sourceCount}</strong>
       </summary>
@@ -1237,9 +1265,9 @@ function renderUseBoundaryPanel(mode) {
     <details class="result-section result-annex use-boundary">
       <summary class="annex-summary">
         <div>
-          <p class="eyebrow">Allowed / Restricted / Prohibited</p>
-          <h3>사용 경계</h3>
-          <span>교수·윤리 검토에서 먼저 확인할 범위입니다.</span>
+          <p class="eyebrow">Use Scope</p>
+          <h3>사용 범위 메모</h3>
+          <span>진단·선발처럼 쓰면 안 되는 범위를 확인합니다.</span>
         </div>
         <strong>3</strong>
       </summary>
@@ -1268,6 +1296,15 @@ function renderUseBoundaryPanel(mode) {
         </table>
       </div>
     </details>
+  `;
+}
+
+function renderReviewNotes(defense, mode) {
+  return `
+    <section class="review-notes-stack">
+      ${renderAcademicDefense(defense)}
+      ${renderUseBoundaryPanel(mode)}
+    </section>
   `;
 }
 
@@ -2049,7 +2086,7 @@ function renderScoreResult() {
       ${renderScoreBrief(result, validity, scaleMin, scaleMax)}
       ${renderScoreActionRail(result)}
       ${renderScoreCounselingPanel(result, scaleMin, scaleMax)}
-      ${renderUseBoundaryPanel("score")}
+      <section class="review-notes-stack">${renderUseBoundaryPanel("score")}</section>
 
       ${warnings.length > 0 ? `
         <section class="result-section warning-surface">
@@ -2117,7 +2154,7 @@ function renderUploadReport() {
       ${renderUploadBrief(analysis)}
       ${renderDatasetReadinessAgent(analysis.readiness)}
       ${renderUploadActions(analysis)}
-      ${renderUseBoundaryPanel("dataset")}
+      <section class="review-notes-stack">${renderUseBoundaryPanel("dataset")}</section>
       ${renderUploadWarnings(analysis)}
       ${renderUploadSubscales(analysis)}
       ${renderUploadGroups(analysis)}
