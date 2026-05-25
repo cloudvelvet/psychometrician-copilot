@@ -12,6 +12,7 @@ export function createStudyPacket(consultation) {
     assumptions: [...(consultation.assumptions ?? [])],
     variableManifest: buildVariableManifest(context),
     itemFactorMap: buildItemFactorMap(context),
+    operationalPlan: buildPacketOperationalPlan(consultation.operationalPlan),
     analysisSequence: (consultation.recommendedAnalyses ?? []).map((analysis, index) => ({
       step: index + 1,
       title: analysis.title,
@@ -25,6 +26,21 @@ export function createStudyPacket(consultation) {
     nextInputs: buildNextInputs(consultation),
     boundaryChecklist: buildBoundaryChecklist(consultation)
   });
+}
+
+function buildPacketOperationalPlan(plan) {
+  if (!plan) {
+    return null;
+  }
+  return {
+    decision: plan.decision,
+    headline: plan.headline,
+    immediateUse: plan.immediateUse,
+    qualityGates: [...(plan.qualityGates ?? [])],
+    deliverables: [...(plan.deliverables ?? [])],
+    dataRequests: [...(plan.dataRequests ?? [])],
+    escalation: plan.escalation
+  };
 }
 
 function buildDesignSummary(context) {

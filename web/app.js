@@ -871,6 +871,7 @@ function renderConsultation() {
       ])}
 
       ${renderConsultationDecisionBoard(consultation)}
+      ${renderOperationalPlan(consultation.operationalPlan)}
       ${renderConsultationBrief(consultation, { completion, errors, flags })}
       ${renderConsultationScorecard(consultation, { completion, errors, flags })}
       ${renderConsultationPipeline(consultation.recommendedAnalyses)}
@@ -1014,6 +1015,54 @@ function renderConsultationBrief(consultation, { completion, errors, flags }) {
         <strong>${completion}%</strong>
         ${renderBar(completion)}
         <small>${errors > 0 ? `${errors}개 차단 조건부터 해결하세요.` : missing === 0 ? "패킷 검토와 실제 데이터 확인 단계입니다." : `${missing}개 설계 정보가 더 필요합니다.`}</small>
+      </div>
+    </section>
+  `;
+}
+
+function renderOperationalPlan(plan) {
+  const primaryTracks = plan.stakeholderTracks.filter((track) => track.fit === "primary");
+  const supportTracks = plan.stakeholderTracks.filter((track) => track.fit !== "primary");
+  const tracks = [...primaryTracks, ...supportTracks].slice(0, 3);
+  const gates = plan.qualityGates.slice(0, 6);
+
+  return `
+    <section class="result-section operational-board">
+      <div class="operational-header">
+        <div>
+          <p class="eyebrow">Operational Utility</p>
+          <h3>${escapeHtml(plan.headline)}</h3>
+          <p>${escapeHtml(plan.immediateUse)}</p>
+        </div>
+        <div class="operational-readiness ${escapeHtml(plan.decision)}">
+          <span>실무 준비도</span>
+          <strong>${plan.readiness}%</strong>
+          ${renderBar(plan.readiness)}
+        </div>
+      </div>
+      <div class="track-grid">
+        ${tracks.map((track) => `
+          <article class="track-card ${escapeHtml(track.fit)}">
+            <span>${escapeHtml(track.label)}</span>
+            <strong>${escapeHtml(track.objective)}</strong>
+            <ul>
+              ${track.nextSteps.slice(0, 3).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}
+            </ul>
+          </article>
+        `).join("")}
+      </div>
+      <div class="gate-grid" aria-label="Quality gates">
+        ${gates.map((gate) => `
+          <article class="gate-card ${escapeHtml(gate.state)}">
+            <span>${escapeHtml(qualityGateStateLabel(gate.state))}</span>
+            <strong>${escapeHtml(gate.label)}</strong>
+            <p>${escapeHtml(gate.evidence)}</p>
+          </article>
+        `).join("")}
+      </div>
+      <div class="operational-footer">
+        <strong>에스컬레이션</strong>
+        <p>${escapeHtml(plan.escalation)}</p>
       </div>
     </section>
   `;
@@ -1250,6 +1299,14 @@ function warningSeverityLabel(severity) {
   }[severity] ?? severity;
 }
 
+function qualityGateStateLabel(state) {
+  return {
+    pass: "확인",
+    caution: "보강",
+    block: "차단"
+  }[state] ?? state;
+}
+
 function warningDisplayTitle(message) {
   return message
     .replace("Generated code uses placeholder data frame and item IDs; replace them before execution.", "생성 코드의 데이터명과 문항 ID를 실제 값으로 교체해야 합니다.")
@@ -1423,9 +1480,23 @@ function renderStudyPacket(consultation) {
           ${hiddenMappingCount > 0 ? `<p class="packet-footnote">나머지 ${hiddenMappingCount}개 문항은 복사한 패킷 텍스트와 전체 DTO에서 이어서 확인하세요.</p>` : ""}
         </article>
 
+        ${packet.operationalPlan ? `
+          <article class="packet-card wide">
+            <div class="packet-card-title">
+              <span>05</span>
+              <h4>실무 적용 계획</h4>
+            </div>
+            <div class="packet-operational">
+              <p><strong>${escapeHtml(packet.operationalPlan.headline)}</strong></p>
+              <p>${escapeHtml(packet.operationalPlan.immediateUse)}</p>
+              ${renderPacketChecklist(packet.operationalPlan.deliverables)}
+            </div>
+          </article>
+        ` : ""}
+
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>05</span>
+            <span>06</span>
             <h4>분석 순서</h4>
           </div>
           <ol class="packet-sequence">
@@ -1441,7 +1512,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>06</span>
+            <span>07</span>
             <h4>누락 정보</h4>
           </div>
           ${renderPacketChecklist(packet.missingInformation, "현재 추가 필수 정보는 없습니다. 그래도 실제 원자료의 결측과 범주 분포는 분석 전에 다시 확인하세요.")}
@@ -1449,7 +1520,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>07</span>
+            <span>08</span>
             <h4>보고문 체크리스트</h4>
           </div>
           ${renderPacketChecklist(packet.reportingChecklist)}
@@ -1457,7 +1528,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>08</span>
+            <span>09</span>
             <h4>다음 입력해야 할 정보</h4>
           </div>
           ${renderPacketChecklist(packet.nextInputs)}
@@ -1465,7 +1536,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card wide">
           <div class="packet-card-title">
-            <span>09</span>
+            <span>10</span>
             <h4>R 코드 템플릿</h4>
           </div>
           ${packet.codeTemplates.length === 0
@@ -1485,7 +1556,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card wide boundary-card">
           <div class="packet-card-title">
-            <span>10</span>
+            <span>11</span>
             <h4>에이전트 경계</h4>
           </div>
           ${renderPacketChecklist(packet.boundaryChecklist)}

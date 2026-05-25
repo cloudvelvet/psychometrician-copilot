@@ -25,6 +25,7 @@ export function createCopilotConsultation(input = {}, options = {}) {
   const reportingGuidance = buildReportingGuidance(context, recommendedAnalyses);
   const limitations = buildLimitations(context);
   const critic = buildCritic({ context, uncertain, recommendedAnalyses, codeTemplates });
+  const operationalPlan = buildOperationalPlan({ context, known, uncertain, recommendedAnalyses, critic });
 
   return deepFreeze({
     schemaVersion: "psychometric_copilot_v1",
@@ -37,6 +38,7 @@ export function createCopilotConsultation(input = {}, options = {}) {
     alternatives,
     evidence,
     codeTemplates,
+    operationalPlan,
     reportingGuidance,
     limitations,
     critic,
@@ -83,6 +85,213 @@ export function normalizeStudyContext(input = {}) {
     resultsProvided: Boolean(input.results ?? input.fitIndices ?? input.outputTable),
     highStakes: Boolean(input.highStakes) || isHighStakesUse(scoreUse) || containsHighStakes(input)
   };
+}
+
+function buildOperationalPlan({ context, known, uncertain, recommendedAnalyses, critic }) {
+  const ids = new Set(recommendedAnalyses.map((analysis) => analysis.id));
+  const blockingWarnings = critic.warnings.filter((warning) => warning.blocking);
+  const knownCount = known.length;
+  const missingCount = uncertain.length;
+  const readiness = knownCount + missingCount === 0
+    ? 0
+    : Math.round((knownCount / (knownCount + missingCount)) * 100);
+  const decision = blockingWarnings.length > 0
+    ? "blocked"
+    : missingCount > 0
+      ? "provisional"
+      : "ready_for_review";
+
+  return {
+    audience: inferPrimaryAudience(context),
+    readiness,
+    decision,
+    headline: operationalHeadline(decision, context),
+    immediateUse: operationalImmediateUse(decision, context, recommendedAnalyses),
+    stakeholderTracks: buildStakeholderTracks(context, ids),
+    qualityGates: buildQualityGates(context, ids, critic),
+    dataRequests: buildOperationalDataRequests(context, uncertain),
+    deliverables: buildOperationalDeliverables(context, ids),
+    escalation: buildOperationalEscalation(context, critic)
+  };
+}
+
+function inferPrimaryAudience(context) {
+  if (context.highStakes || context.scoreUse === "organization_diagnosis" || context.goal === "group_compare" || context.groupComparison) {
+    return "hr_org";
+  }
+  if (context.goal === "scale_development" || context.goal === "scale_validation" || context.goal === "cut_score") {
+    return "scale_developer";
+  }
+  if (context.scoreUse === "research" || context.studyDesign === "longitudinal" || context.studyDesign === "pre_post") {
+    return "researcher";
+  }
+  return "mixed";
+}
+
+function operationalHeadline(decision, context) {
+  if (decision === "blocked") {
+    return context.highStakes
+      ? "실행 전 별도 검증·거버넌스가 필요합니다"
+      : "차단 조건을 먼저 해결해야 합니다";
+  }
+  if (decision === "provisional") {
+    return "분석 준비를 구조화하되 빠진 입력을 먼저 채우세요";
+  }
+  return "전문가 검토용 분석 패킷으로 전환할 수 있습니다";
+}
+
+function operationalImmediateUse(decision, context, recommendedAnalyses) {
+  const primary = recommendedAnalyses[0]?.title ?? "study design intake";
+  if (decision === "blocked") {
+    return "현재 출력은 실행 지시가 아니라 위험 조건과 누락 정보를 정리하는 검토 목록으로만 사용하세요.";
+  }
+  if (context.itemIdsGenerated) {
+    return "실제 문항 컬럼명과 문항-요인 매핑을 넣으면 코드 템플릿과 연구 패킷이 실행 준비 형태에 가까워집니다.";
+  }
+  return `${primary}부터 시작하는 검토 순서를 회의 아젠다나 분석 체크리스트로 사용할 수 있습니다.`;
+}
+
+function buildStakeholderTracks(context, ids) {
+  return [
+    {
+      id: "scale_developer",
+      label: "척도 개발자",
+      fit: context.goal === "scale_development" || context.goal === "scale_validation" || ids.has("efa_dimensionality") ? "primary" : "support",
+      objective: "문항-요인 구조와 점수 해석 근거를 확정합니다.",
+      nextSteps: [
+        "구성개념 정의와 문항-요인 매핑을 데이터 사전에 고정",
+        ids.has("efa_dimensionality") ? "EFA/차원성 점검으로 후보 구조 비교" : "가설 모형과 수정 기준을 사전에 문서화",
+        "하위척도별 신뢰도와 타당도 근거를 보고문에 연결"
+      ]
+    },
+    {
+      id: "researcher",
+      label: "연구자",
+      fit: context.scoreUse === "research" || ["pre_post", "longitudinal"].includes(context.studyDesign) ? "primary" : "support",
+      objective: "분석 순서, 가정, 민감도 분석을 재현 가능하게 남깁니다.",
+      nextSteps: [
+        "결측 처리, 범주 분포, 제외 기준을 분석 전에 확정",
+        ids.has("longitudinal_change") ? "시점 간 측정동일성과 변화 해석 경계를 분리" : "주 분석과 민감도 분석을 구분",
+        "결과표와 해석문에서 관찰값과 추론을 분리"
+      ]
+    },
+    {
+      id: "hr_org",
+      label: "HR/조직진단",
+      fit: context.scoreUse === "organization_diagnosis" || context.goal === "group_compare" || context.groupComparison || context.highStakes ? "primary" : "support",
+      objective: "조직 의사결정에 쓰기 전 공정성·개인정보·오용 위험을 통제합니다.",
+      nextSteps: [
+        context.groupComparison ? "집단별 N, 집단 변수, 측정동일성/DIF 검토 순서 확정" : "개인 단정 대신 집단 경향과 불확실성을 보고",
+        context.highStakes ? "채용·선발·임상 판단에는 별도 검증과 법적 검토를 분리" : "비진단·비선발 용도라는 보고 경계를 명시",
+        "보고 대상별로 공개 가능한 지표와 비공개 원자료를 분리"
+      ]
+    }
+  ];
+}
+
+function buildQualityGates(context, ids, critic) {
+  const gates = [
+    {
+      id: "design_contract",
+      label: "설계 계약",
+      state: context.goal && context.studyDesign && context.scoreUse ? "pass" : "caution",
+      evidence: "목표, 연구 설계, 점수 사용 맥락"
+    },
+    {
+      id: "data_dictionary",
+      label: "데이터 사전",
+      state: context.itemIdsGenerated || !context.itemCount ? "caution" : "pass",
+      evidence: "문항 컬럼명, 역채점, 문항-요인 매핑"
+    },
+    {
+      id: "screening_ready",
+      label: "자료 품질",
+      state: context.missingData && context.distribution ? "pass" : "caution",
+      evidence: "결측률, 범주 분포, 이상 응답"
+    },
+    {
+      id: "model_feasibility",
+      label: "모형 가능성",
+      state: hasImpossibleFactorCount(context) || (context.sampleSize && context.itemCount && context.sampleSize < context.itemCount * 5)
+        ? "block"
+        : context.sampleSize && context.itemCount
+          ? "pass"
+          : "caution",
+      evidence: "표본 수, 문항 수, 요인 수"
+    }
+  ];
+
+  if (ids.has("measurement_invariance") || context.groupComparison) {
+    gates.push({
+      id: "fairness_gate",
+      label: "공정성/동일성",
+      state: context.groupVariableProvided && context.groups.length > 1 ? "caution" : "block",
+      evidence: "집단 변수, 집단별 N, 동일성/DIF 계획"
+    });
+  }
+
+  if (context.highStakes) {
+    gates.push({
+      id: "governance_gate",
+      label: "거버넌스",
+      state: "block",
+      evidence: "동의, 법적 검토, 외부 타당화, 오용 방지"
+    });
+  }
+
+  if (critic.warnings.some((warning) => warning.id === "placeholder_code")) {
+    gates.push({
+      id: "code_review_gate",
+      label: "코드 검토",
+      state: context.itemIdsGenerated ? "caution" : "pass",
+      evidence: "실제 데이터명, 문항 ID, 패키지 버전"
+    });
+  }
+
+  return gates;
+}
+
+function buildOperationalDataRequests(context, uncertain) {
+  const requests = uncertain.map((item) => item.question);
+  if (context.groupComparison) {
+    requests.push("집단별 표본 수와 집단 변수 코딩표");
+  }
+  if (context.itemIdsGenerated) {
+    requests.push("실제 문항 컬럼명, 역채점 여부, 문항-요인 매핑표");
+  }
+  if (context.goal === "cut_score") {
+    requests.push("분류 목적, 기준집단, 외부 준거 또는 표준설정 근거");
+  }
+  return uniqueStrings(requests).slice(0, 8);
+}
+
+function buildOperationalDeliverables(context, ids) {
+  const deliverables = [
+    "분석 전 자료 품질 스크리닝 표",
+    "신뢰도·타당도 근거 매트릭스",
+    "재현 가능한 분석 순서와 코드 검토 기록"
+  ];
+  if (ids.has("ordinal_cfa") || ids.has("cfa")) {
+    deliverables.push("측정모형 검토표와 수정 결정 로그");
+  }
+  if (ids.has("measurement_invariance") || ids.has("dif_screening")) {
+    deliverables.push("측정동일성/DIF 결정 트레일");
+  }
+  if (context.goal === "cut_score" || ids.has("norms_cut_scores")) {
+    deliverables.push("규준표 또는 절단점 근거 문서");
+  }
+  return uniqueStrings(deliverables).slice(0, 7);
+}
+
+function buildOperationalEscalation(context, critic) {
+  if (context.highStakes) {
+    return "고위험 사용이므로 전문가, 법무/윤리, 개인정보 담당자의 별도 승인 없이는 개인 의사결정에 사용하지 마세요.";
+  }
+  const blocking = critic.warnings.find((warning) => warning.blocking);
+  if (blocking) {
+    return blocking.message;
+  }
+  return "현재 출력은 실행 전 검토 패킷입니다. 원자료 분석 결과와 전문가 판단으로 최종 결정을 고정하세요.";
 }
 
 export function recommendAnalyses(context) {
@@ -531,6 +740,12 @@ function contextText(context) {
     context.missingData,
     context.distribution
   ].filter(Boolean).join(" ").toLowerCase();
+}
+
+function uniqueStrings(items) {
+  return [...new Set(items
+    .filter((item) => typeof item === "string" && item.trim())
+    .map((item) => item.trim()))];
 }
 
 function hasImpossibleFactorCount(context) {

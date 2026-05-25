@@ -35,6 +35,10 @@ test("copilot recommends ordinal CFA, IRT, invariance, and DIF for a grouped Lik
   assert.ok(consultation.codeTemplates.some((template) => template.id === "lavaan_ordinal_cfa"));
   assert.ok(consultation.codeTemplates.some((template) => template.id === "mirt_graded_response"));
   assert.ok(consultation.evidence.some((topic) => topic.id === "ordinal_cfa"));
+  assert.equal(consultation.operationalPlan.audience, "hr_org");
+  assert.ok(consultation.operationalPlan.stakeholderTracks.some((track) => track.id === "hr_org" && track.fit === "primary"));
+  assert.ok(consultation.operationalPlan.qualityGates.some((gate) => gate.id === "fairness_gate"));
+  assert.ok(consultation.operationalPlan.deliverables.some((item) => item.includes("DIF")));
   assert.equal(Object.isFrozen(consultation), true);
 });
 
@@ -68,6 +72,8 @@ test("study packet organizes a fully specified grouped Likert study", () => {
   assert.ok(!packet.missingInformation.some((item) => item.includes("Missing-data pattern")));
   assert.ok(packet.reportingChecklist.some((item) => item.includes("집단 비교")));
   assert.ok(packet.codeTemplates.some((template) => template.id === "lavaan_ordinal_cfa"));
+  assert.equal(packet.operationalPlan.decision, "provisional");
+  assert.ok(packet.operationalPlan.deliverables.some((item) => item.includes("측정모형")));
   assert.ok(packet.boundaryChecklist.some((item) => item.includes("R 코드 실행 결과가 아닙니다")));
   assert.equal(Object.isFrozen(packet), true);
 });
@@ -198,6 +204,8 @@ test("structured high-stakes use is blocked even when prose is neutral", () => {
 
   assert.equal(consultation.context.highStakes, true);
   assert.ok(consultation.critic.warnings.some((warning) => warning.id === "high_stakes_scope"));
+  assert.equal(consultation.operationalPlan.decision, "blocked");
+  assert.ok(consultation.operationalPlan.qualityGates.some((gate) => gate.id === "governance_gate" && gate.state === "block"));
 });
 
 test("knowledge retrieval returns reliability cautions for alpha questions", () => {
