@@ -55,6 +55,9 @@ const state = {
   }
 };
 
+let consultationRenderTimer = null;
+let groupComparisonAutoSelected = false;
+
 const nodes = {
   assessmentForm: document.querySelector("#assessmentForm"),
   analyzeDataButton: document.querySelector("#analyzeDataButton"),
@@ -158,32 +161,56 @@ function wireConsultation() {
   });
 
   nodes.consultForm.addEventListener("input", () => {
-    renderConsultationCoach(createCopilotConsultation(readConsultationForm()));
+    scheduleConsultationRender();
   });
 
   nodes.consultForm.addEventListener("change", () => {
-    renderConsultationCoach(createCopilotConsultation(readConsultationForm()));
+    scheduleConsultationRender();
   });
 
   nodes.consultForm.addEventListener("submit", (event) => {
     event.preventDefault();
+    clearScheduledConsultationRender();
     renderConsultation();
     focusResultPanel();
   });
 
   nodes.groupComparisonInput.addEventListener("change", () => {
-    nodes.groupVariableInput.disabled = !nodes.groupComparisonInput.checked;
-    nodes.groupsInput.disabled = !nodes.groupComparisonInput.checked;
-    renderConsultationCoach(createCopilotConsultation(readConsultationForm()));
+    groupComparisonAutoSelected = false;
+    updateGroupComparisonFields();
+    scheduleConsultationRender();
   });
   nodes.goalInput.addEventListener("change", () => {
     if (nodes.goalInput.value === "group_compare") {
+      groupComparisonAutoSelected = !nodes.groupComparisonInput.checked;
       nodes.groupComparisonInput.checked = true;
-      nodes.groupVariableInput.disabled = false;
-      nodes.groupsInput.disabled = false;
+    } else if (groupComparisonAutoSelected) {
+      nodes.groupComparisonInput.checked = false;
+      groupComparisonAutoSelected = false;
     }
-    renderConsultationCoach(createCopilotConsultation(readConsultationForm()));
+    updateGroupComparisonFields();
+    scheduleConsultationRender();
   });
+}
+
+function scheduleConsultationRender() {
+  clearScheduledConsultationRender();
+  consultationRenderTimer = window.setTimeout(() => {
+    consultationRenderTimer = null;
+    renderConsultation();
+  }, 180);
+}
+
+function clearScheduledConsultationRender() {
+  if (consultationRenderTimer !== null) {
+    window.clearTimeout(consultationRenderTimer);
+    consultationRenderTimer = null;
+  }
+}
+
+function updateGroupComparisonFields() {
+  nodes.groupVariableInput.disabled = !nodes.groupComparisonInput.checked;
+  nodes.groupsInput.disabled = !nodes.groupComparisonInput.checked;
 }
 
 function wireAssessment() {
@@ -824,8 +851,8 @@ function fillConsultationForm(context) {
   nodes.distributionInput.value = context.distribution ?? "";
   nodes.softwareInput.value = Array.isArray(context.software) ? context.software.join(", ") : "";
   nodes.highStakesInput.checked = Boolean(context.highStakes);
-  nodes.groupVariableInput.disabled = !nodes.groupComparisonInput.checked;
-  nodes.groupsInput.disabled = !nodes.groupComparisonInput.checked;
+  groupComparisonAutoSelected = false;
+  updateGroupComparisonFields();
 }
 
 function readConsultationForm() {

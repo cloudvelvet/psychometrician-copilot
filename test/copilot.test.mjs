@@ -221,6 +221,52 @@ test("structured high-stakes use is blocked even when prose is neutral", () => {
   assert.match(consultation.academicDefense.professorCaveat, /고위험/);
 });
 
+test("organization diagnosis is not high-stakes from the enum label alone", () => {
+  const consultation = createCopilotConsultation({
+    goal: "scale_validation",
+    studyDesign: "cross_sectional",
+    scoreUse: "organization_diagnosis",
+    purpose: "Prepare an aggregate organization survey report.",
+    construct: "team climate",
+    intendedUse: "team-level research feedback",
+    targetPopulation: "office workers",
+    samplingFrame: "anonymous internal survey panel",
+    itemType: "5-point Likert",
+    responseScale: { min: 1, max: 5 },
+    itemCount: 12,
+    sampleSize: 260,
+    expectedFactors: 3
+  });
+
+  assert.equal(consultation.context.highStakes, false);
+  assert.notEqual(consultation.operationalPlan.decision, "blocked");
+  assert.ok(!consultation.critic.warnings.some((warning) => warning.id === "high_stakes_scope"));
+});
+
+test("blocked consultation readiness is capped below complete", () => {
+  const consultation = createCopilotConsultation({
+    goal: "feedback_report",
+    studyDesign: "cross_sectional",
+    scoreUse: "clinical",
+    purpose: "Create a structured summary for review.",
+    construct: "wellbeing",
+    intendedUse: "screening support",
+    targetPopulation: "adult respondents",
+    samplingFrame: "online panel",
+    adaptationStatus: "original language",
+    priorValidation: "pilot study reported",
+    administrationMode: "self-report",
+    itemType: "5-point Likert",
+    responseScale: { min: 1, max: 5 },
+    itemCount: 12,
+    sampleSize: 240,
+    expectedFactors: 3
+  });
+
+  assert.equal(consultation.operationalPlan.decision, "blocked");
+  assert.ok(consultation.operationalPlan.readiness < 100);
+});
+
 test("academic context fields are captured and high consequence blocks use", () => {
   const consultation = createCopilotConsultation({
     goal: "feedback_report",

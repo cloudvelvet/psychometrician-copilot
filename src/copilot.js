@@ -8,6 +8,20 @@ const AGENT_BOUNDARIES = [
   "Clinical, hiring, or other high-stakes uses require separate expert, legal, and ethics review."
 ];
 
+const HIGH_STAKES_TEXT_FIELDS = [
+  "purpose",
+  "researchPurpose",
+  "construct",
+  "intendedUse",
+  "targetPopulation",
+  "samplingFrame",
+  "adaptationStatus",
+  "priorValidation",
+  "administrationMode",
+  "missingData",
+  "distribution"
+];
+
 export function createCopilotConsultation(input = {}, options = {}) {
   const context = normalizeStudyContext(input);
   const known = buildKnownFacts(context);
@@ -337,7 +351,7 @@ function buildOperationalPlan({ context, known, uncertain, recommendedAnalyses, 
   const blockingWarnings = critic.warnings.filter((warning) => warning.blocking);
   const knownCount = known.length;
   const missingCount = uncertain.length;
-  const readiness = knownCount + missingCount === 0
+  const inputReadiness = knownCount + missingCount === 0
     ? 0
     : Math.round((knownCount / (knownCount + missingCount)) * 100);
   const decision = blockingWarnings.length > 0
@@ -345,6 +359,9 @@ function buildOperationalPlan({ context, known, uncertain, recommendedAnalyses, 
     : missingCount > 0
       ? "provisional"
       : "ready_for_review";
+  const readiness = decision === "blocked"
+    ? Math.min(inputReadiness, 80)
+    : inputReadiness;
 
   return {
     audience: inferPrimaryAudience(context),
@@ -1160,7 +1177,9 @@ function isHighStakesUse(scoreUse) {
 }
 
 function containsHighStakes(input) {
-  const text = Object.values(input)
+  const text = HIGH_STAKES_TEXT_FIELDS
+    .flatMap((field) => input[field] ?? [])
+    .filter((value) => typeof value === "string")
     .join(" ")
     .toLowerCase()
     .replace(/non[-\s]?diagnostic/g, "")
