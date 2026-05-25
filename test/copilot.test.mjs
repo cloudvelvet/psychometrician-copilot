@@ -158,6 +158,48 @@ test("copilot keeps under-specified requests provisional and asks for design fac
   assert.ok(consultation.critic.warnings.some((warning) => warning.id === "missing_design_facts"));
 });
 
+test("structured consultation fields drive recommendations without relying on prose", () => {
+  const consultation = createCopilotConsultation({
+    goal: "cut_score",
+    studyDesign: "pre_post",
+    scoreUse: "research",
+    construct: "workplace wellbeing",
+    intendedUse: "research report",
+    itemType: "5-point Likert",
+    responseScale: { min: 1, max: 5 },
+    itemCount: 12,
+    sampleSize: 420,
+    expectedFactors: 3,
+    missingData: "Some missing responses are expected and need a sensitivity plan."
+  });
+  const ids = consultation.recommendedAnalyses.map((analysis) => analysis.id);
+
+  assert.equal(consultation.context.goal, "cut_score");
+  assert.equal(consultation.context.studyDesign, "pre_post");
+  assert.equal(consultation.context.scoreUse, "research");
+  assert.ok(ids.includes("norms_cut_scores"));
+  assert.ok(ids.includes("longitudinal_change"));
+  assert.ok(ids.includes("missing_data_plan"));
+});
+
+test("structured high-stakes use is blocked even when prose is neutral", () => {
+  const consultation = createCopilotConsultation({
+    goal: "feedback_report",
+    studyDesign: "cross_sectional",
+    scoreUse: "hiring",
+    purpose: "Create a short internal summary.",
+    construct: "job fit",
+    intendedUse: "internal summary",
+    itemType: "5-point Likert",
+    responseScale: { min: 1, max: 5 },
+    itemCount: 8,
+    sampleSize: 200
+  });
+
+  assert.equal(consultation.context.highStakes, true);
+  assert.ok(consultation.critic.warnings.some((warning) => warning.id === "high_stakes_scope"));
+});
+
 test("knowledge retrieval returns reliability cautions for alpha questions", () => {
   const hits = retrieveKnowledge("Cronbach alpha .70 reliability 신뢰도");
 

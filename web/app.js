@@ -12,6 +12,9 @@ const SCALE_FILES = [
 ];
 
 const SAMPLE_CONTEXT = {
+  goal: "group_compare",
+  studyDesign: "cross_sectional",
+  scoreUse: "research",
   purpose: "Validate an 18-item, 3-factor Likert questionnaire and prepare group-comparison checks.",
   construct: "workplace wellbeing",
   intendedUse: "research reporting and non-diagnostic feedback",
@@ -53,6 +56,9 @@ const nodes = {
   consultForm: document.querySelector("#consultForm"),
   constructInput: document.querySelector("#constructInput"),
   consultCoach: document.querySelector("#consultCoach"),
+  goalInput: document.querySelector("#goalInput"),
+  studyDesignInput: document.querySelector("#studyDesignInput"),
+  scoreUseInput: document.querySelector("#scoreUseInput"),
   dataFileInput: document.querySelector("#dataFileInput"),
   dataMappingPanel: document.querySelector("#dataMappingPanel"),
   distributionInput: document.querySelector("#distributionInput"),
@@ -156,6 +162,14 @@ function wireConsultation() {
   nodes.groupComparisonInput.addEventListener("change", () => {
     nodes.groupVariableInput.disabled = !nodes.groupComparisonInput.checked;
     nodes.groupsInput.disabled = !nodes.groupComparisonInput.checked;
+    renderConsultationCoach(createCopilotConsultation(readConsultationForm()));
+  });
+  nodes.goalInput.addEventListener("change", () => {
+    if (nodes.goalInput.value === "group_compare") {
+      nodes.groupComparisonInput.checked = true;
+      nodes.groupVariableInput.disabled = false;
+      nodes.groupsInput.disabled = false;
+    }
     renderConsultationCoach(createCopilotConsultation(readConsultationForm()));
   });
 }
@@ -772,6 +786,9 @@ function decodeUtf8(bytes) {
 }
 
 function fillConsultationForm(context) {
+  nodes.goalInput.value = context.goal ?? "scale_validation";
+  nodes.studyDesignInput.value = context.studyDesign ?? "cross_sectional";
+  nodes.scoreUseInput.value = context.scoreUse ?? "research";
   nodes.purposeInput.value = context.purpose ?? "";
   nodes.constructInput.value = context.construct ?? "";
   nodes.intendedUseInput.value = context.intendedUse ?? "";
@@ -798,7 +815,12 @@ function readConsultationForm() {
   const max = numberOrNull(nodes.scaleMaxInput.value);
   const itemIds = splitList(nodes.itemIdsInput.value);
   const software = splitList(nodes.softwareInput.value);
+  const goal = nodes.goalInput.value;
+  const grouped = nodes.groupComparisonInput.checked || goal === "group_compare";
   return {
+    goal,
+    studyDesign: nodes.studyDesignInput.value,
+    scoreUse: nodes.scoreUseInput.value,
     purpose: nodes.purposeInput.value,
     construct: nodes.constructInput.value,
     intendedUse: nodes.intendedUseInput.value,
@@ -810,9 +832,9 @@ function readConsultationForm() {
     itemIds: itemIds.length > 0 ? itemIds : undefined,
     missingData: nodes.missingDataInput.value,
     distribution: nodes.distributionInput.value,
-    groupComparison: nodes.groupComparisonInput.checked,
-    groupVariable: nodes.groupComparisonInput.checked ? nodes.groupVariableInput.value : "",
-    groups: nodes.groupComparisonInput.checked ? splitList(nodes.groupsInput.value) : [],
+    groupComparison: grouped,
+    groupVariable: grouped ? nodes.groupVariableInput.value : "",
+    groups: grouped ? splitList(nodes.groupsInput.value) : [],
     software: software.length > 0 ? software : undefined,
     highStakes: nodes.highStakesInput.checked
   };

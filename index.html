@@ -88,6 +88,49 @@
             <aside class="intake-coach" id="consultCoach" aria-live="polite"></aside>
 
             <form class="consult-form" id="consultForm">
+              <section class="structured-panel" aria-label="구조화된 상담 조건">
+                <div class="structured-header">
+                  <div>
+                    <p class="eyebrow">Structured Inputs</p>
+                    <h3>핵심 조건 선택</h3>
+                  </div>
+                  <span>상담 결과는 이 선택값을 우선합니다.</span>
+                </div>
+                <div class="form-grid">
+                  <label>
+                    <span>상담 목적</span>
+                    <select id="goalInput">
+                      <option value="scale_validation">기존 척도 검증</option>
+                      <option value="scale_development">새 척도 개발</option>
+                      <option value="group_compare">집단 비교</option>
+                      <option value="cut_score">컷오프/분류</option>
+                      <option value="longitudinal">변화 확인</option>
+                      <option value="feedback_report">개인 피드백 리포트</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>연구 설계</span>
+                    <select id="studyDesignInput">
+                      <option value="cross_sectional">단일 시점</option>
+                      <option value="pre_post">사전-사후</option>
+                      <option value="longitudinal">종단 반복측정</option>
+                      <option value="clustered">학급/팀/조직 군집</option>
+                      <option value="multilevel">다층 자료</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>점수 사용 맥락</span>
+                    <select id="scoreUseInput">
+                      <option value="research">연구 보고</option>
+                      <option value="personal_feedback">개인 피드백</option>
+                      <option value="organization_diagnosis">조직 진단</option>
+                      <option value="hiring">채용/선발</option>
+                      <option value="clinical">임상/상담</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
               <label>
                 <span>연구 목적</span>
                 <textarea id="purposeInput" rows="3" placeholder="예: 18문항 3요인 리커트 척도의 구조를 검증하고 집단 비교를 준비"></textarea>

@@ -54,8 +54,14 @@ export function normalizeStudyContext(input = {}) {
   const expectedFactors = positiveInteger(input.expectedFactors ?? input.factorCount);
   const explicitItemIds = Array.isArray(input.itemIds) || Array.isArray(input.items);
   const itemIds = normalizeItemIds(input.itemIds ?? input.items, itemCount);
+  const goal = normalizeGoal(input.goal ?? input.consultationGoal);
+  const studyDesign = normalizeStudyDesign(input.studyDesign ?? input.design);
+  const scoreUse = normalizeScoreUse(input.scoreUse ?? input.useCase);
 
   return {
+    goal,
+    studyDesign,
+    scoreUse,
     purpose: stringOrNull(input.purpose ?? input.researchPurpose),
     construct: stringOrNull(input.construct),
     intendedUse: stringOrNull(input.intendedUse ?? input.scoreUse),
@@ -75,7 +81,7 @@ export function normalizeStudyContext(input = {}) {
     groupVariableProvided: groupVariable !== null,
     software: normalizeSoftware(input.software),
     resultsProvided: Boolean(input.results ?? input.fitIndices ?? input.outputTable),
-    highStakes: Boolean(input.highStakes) || containsHighStakes(input)
+    highStakes: Boolean(input.highStakes) || isHighStakesUse(scoreUse) || containsHighStakes(input)
   };
 }
 
@@ -150,7 +156,55 @@ export function recommendAnalyses(context) {
     });
   }
 
-  if (context.groupComparison) {
+  if (context.missingData || context.purpose?.toLowerCase().includes("missing")) {
+    analyses.push({
+      id: "missing_data_plan",
+      title: "Missing-data mechanism and sensitivity plan",
+      priority: "high",
+      confidence: context.missingData ? "medium" : "low",
+      rationale: "Missingness can change reliability, factor structure, and group-comparison conclusions; it needs an explicit mechanism-aware plan.",
+      preconditions: ["Item-level missingness table", "Respondent-level missingness table", "Decision about FIML, imputation, or sensitivity checks"],
+      output: "Missingness summary, assumed mechanism, primary handling rule, and sensitivity analysis"
+    });
+  }
+
+  if (context.goal === "cut_score" || mentionsNormsOrCutScores(context)) {
+    analyses.push({
+      id: "norms_cut_scores",
+      title: "Norming or cut-score evidence plan",
+      priority: "high",
+      confidence: context.sampleSize ? "medium" : "low",
+      rationale: "Percentiles, risk bands, and cut scores need target-population evidence beyond internal consistency or factor fit.",
+      preconditions: ["Reference population definition", "Representative sample", "Classification purpose", "Outcome or standard-setting evidence"],
+      output: "Norm table plan, cut-score rationale, and classification caveats"
+    });
+  }
+
+  if (["pre_post", "longitudinal"].includes(context.studyDesign) || context.goal === "longitudinal" || mentionsLongitudinal(context)) {
+    analyses.push({
+      id: "longitudinal_change",
+      title: "Longitudinal change and temporal invariance plan",
+      priority: "high",
+      confidence: context.expectedFactors ? "medium" : "low",
+      rationale: "Pre/post or longitudinal change claims require evidence that the scale measures the construct comparably over time.",
+      preconditions: ["Time variable", "Repeated item responses", "Attrition summary", "Longitudinal invariance model"],
+      output: "Temporal invariance decision trail and change-score interpretation caveats"
+    });
+  }
+
+  if (["clustered", "multilevel"].includes(context.studyDesign) || mentionsClusteredData(context)) {
+    analyses.push({
+      id: "multilevel_clustered",
+      title: "Clustered or multilevel data check",
+      priority: "high",
+      confidence: context.sampleSize ? "medium" : "low",
+      rationale: "Nested responses can make ordinary standard errors too optimistic and can blur individual-level versus group-level constructs.",
+      preconditions: ["Cluster identifier", "Cluster sizes", "ICC or design-effect estimate"],
+      output: "Independence assessment and multilevel or clustered-SE analysis decision"
+    });
+  }
+
+  if (context.groupComparison || context.goal === "group_compare") {
     analyses.push({
       id: "measurement_invariance",
       title: "Measurement invariance before latent mean comparison",
@@ -188,6 +242,9 @@ export function recommendAnalyses(context) {
 
 function buildKnownFacts(context) {
   const facts = [];
+  addFact(facts, "goal", "Consultation goal", context.goal);
+  addFact(facts, "studyDesign", "Study design", context.studyDesign);
+  addFact(facts, "scoreUse", "Score use type", context.scoreUse);
   addFact(facts, "purpose", "Research purpose", context.purpose);
   addFact(facts, "construct", "Construct", context.construct);
   addFact(facts, "intendedUse", "Intended score use", context.intendedUse);
@@ -224,6 +281,9 @@ function buildAssumptions(context) {
 
 function buildUncertainties(context) {
   const uncertain = [];
+  addUncertain(uncertain, !context.goal, "goal", "Consultation goal is not selected.");
+  addUncertain(uncertain, !context.studyDesign, "study_design", "Study design is not selected.");
+  addUncertain(uncertain, !context.scoreUse, "score_use", "Score use type is not selected.");
   addUncertain(uncertain, !context.purpose, "purpose", "Research purpose is not specified.");
   addUncertain(uncertain, !context.construct, "construct", "Construct definition is not specified.");
   addUncertain(uncertain, !context.intendedUse, "intended_use", "Intended score use is not specified.");
@@ -420,6 +480,59 @@ function mentionsAdaptation(context) {
   return text.includes("adapt") || text.includes("translation");
 }
 
+function mentionsNormsOrCutScores(context) {
+  const text = contextText(context);
+  return text.includes("norm") ||
+    text.includes("percentile") ||
+    text.includes("cut score") ||
+    text.includes("cutoff") ||
+    text.includes("threshold") ||
+    text.includes("classification") ||
+    text.includes("규준") ||
+    text.includes("백분위") ||
+    text.includes("절단점") ||
+    text.includes("컷오프") ||
+    text.includes("분류");
+}
+
+function mentionsLongitudinal(context) {
+  const text = contextText(context);
+  return text.includes("longitudinal") ||
+    text.includes("pre post") ||
+    text.includes("pre-post") ||
+    text.includes("change") ||
+    text.includes("growth") ||
+    text.includes("종단") ||
+    text.includes("사전사후") ||
+    text.includes("변화") ||
+    text.includes("성장");
+}
+
+function mentionsClusteredData(context) {
+  const text = contextText(context);
+  return text.includes("multilevel") ||
+    text.includes("cluster") ||
+    text.includes("nested") ||
+    text.includes("classroom") ||
+    text.includes("team") ||
+    text.includes("school") ||
+    text.includes("다층") ||
+    text.includes("군집") ||
+    text.includes("내재") ||
+    text.includes("학급") ||
+    text.includes("팀");
+}
+
+function contextText(context) {
+  return [
+    context.purpose,
+    context.construct,
+    context.intendedUse,
+    context.missingData,
+    context.distribution
+  ].filter(Boolean).join(" ").toLowerCase();
+}
+
 function hasImpossibleFactorCount(context) {
   return Boolean(context.expectedFactors && context.itemCount && context.expectedFactors > context.itemCount);
 }
@@ -520,6 +633,47 @@ function normalizeItemIds(itemsOrIds, itemCount) {
   return Array.from({ length: itemCount }, (_, index) => `item${index + 1}`);
 }
 
+function normalizeGoal(goal) {
+  const value = stringOrNull(goal)?.toLowerCase();
+  const allowed = new Set([
+    "scale_development",
+    "scale_validation",
+    "group_compare",
+    "cut_score",
+    "longitudinal",
+    "feedback_report"
+  ]);
+  return allowed.has(value) ? value : null;
+}
+
+function normalizeStudyDesign(design) {
+  const value = stringOrNull(design)?.toLowerCase();
+  const allowed = new Set([
+    "cross_sectional",
+    "pre_post",
+    "longitudinal",
+    "clustered",
+    "multilevel"
+  ]);
+  return allowed.has(value) ? value : null;
+}
+
+function normalizeScoreUse(scoreUse) {
+  const value = stringOrNull(scoreUse)?.toLowerCase();
+  const allowed = new Set([
+    "research",
+    "personal_feedback",
+    "organization_diagnosis",
+    "hiring",
+    "clinical"
+  ]);
+  return allowed.has(value) ? value : null;
+}
+
+function isHighStakesUse(scoreUse) {
+  return scoreUse === "hiring" || scoreUse === "clinical";
+}
+
 function containsHighStakes(input) {
   const text = Object.values(input)
     .join(" ")
@@ -529,6 +683,10 @@ function containsHighStakes(input) {
   return text.includes("diagnos") ||
     text.includes("clinical") ||
     text.includes("hiring") ||
+    text.includes("채용") ||
+    text.includes("선발") ||
+    text.includes("임상") ||
+    text.includes("진단") ||
     text.includes("employee selection") ||
     text.includes("personnel selection") ||
     text.includes("admission decision") ||
