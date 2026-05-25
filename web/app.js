@@ -856,7 +856,7 @@ function renderConsultation() {
           <h2>분석 상담 결과</h2>
         </div>
         <span class="status-pill ${errors > 0 ? "danger" : flags > 0 ? "warning" : "success"}">
-          ${escapeHtml(consultation.critic.status)}
+          ${escapeHtml(criticStatusLabel(consultation.critic.status))}
         </span>
       </header>
 
@@ -871,6 +871,7 @@ function renderConsultation() {
       ])}
 
       ${renderConsultationBrief(consultation, { completion, errors, flags })}
+      ${renderConsultationScorecard(consultation, { completion, errors, flags })}
       ${renderConsultationDecisionBoard(consultation)}
       ${renderConsultationPipeline(consultation.recommendedAnalyses)}
       ${renderConsultationChat(consultation)}
@@ -991,7 +992,7 @@ function renderConsultationBrief(consultation, { completion, errors, flags }) {
       ? "잠정 계획: 전문가 검토 필요"
       : "연구 패킷 검토 단계";
   const summary = primary
-    ? `현재 입력에서는 ${primary.title}을 출발점으로 잡고, 데이터 스크리닝과 측정모형 확인을 순서대로 묶는 계획이 가장 안전합니다.`
+    ? `현재 입력에서는 ${analysisDisplayTitle(primary)}을 출발점으로 잡고, 자료 품질 확인과 측정모형 검토를 순서대로 묶는 계획이 가장 안전합니다.`
     : "현재 입력만으로는 추천 분석을 확정하기 어렵습니다. 핵심 설계 정보를 먼저 보강하세요.";
   const statusTone = errors > 0 ? "danger" : flags > 0 ? "warning" : "success";
 
@@ -1002,18 +1003,64 @@ function renderConsultationBrief(consultation, { completion, errors, flags }) {
         <h3>${escapeHtml(verdict)}</h3>
         <p>${escapeHtml(summary)}</p>
         <div class="briefing-meta">
-          <span>${consultation.known.length} known facts</span>
-          <span>${missing} missing inputs</span>
-          <span>${consultation.recommendedAnalyses.length} methods</span>
-          <span>${codeCount} R templates</span>
+          <span>확인된 조건 ${consultation.known.length}개</span>
+          <span>누락 입력 ${missing}개</span>
+          <span>추천 분석 ${consultation.recommendedAnalyses.length}개</span>
+          <span>R 템플릿 ${codeCount}개</span>
         </div>
       </div>
       <div class="report-hero-aside briefing-score ${statusTone}">
-        <span>Input readiness</span>
+        <span>입력 완성도</span>
         <strong>${completion}%</strong>
         ${renderBar(completion)}
         <small>${errors > 0 ? `${errors}개 차단 조건부터 해결하세요.` : missing === 0 ? "패킷 검토와 실제 데이터 확인 단계입니다." : `${missing}개 설계 정보가 더 필요합니다.`}</small>
       </div>
+    </section>
+  `;
+}
+
+function renderConsultationScorecard(consultation, { completion, errors, flags }) {
+  const context = consultation.context;
+  const risk = context.highStakes
+    ? { label: "고위험", tone: "danger", body: "채용, 임상, 선발 맥락은 별도 검증과 거버넌스가 필요합니다." }
+    : errors > 0
+      ? { label: "차단 조건", tone: "danger", body: "분석 실행 전에 오류 조건을 먼저 해소해야 합니다." }
+      : flags > 0
+        ? { label: "주의", tone: "warning", body: "실행은 가능하지만 해석 범위와 placeholder를 확인해야 합니다." }
+        : { label: "준비", tone: "success", body: "전문가 검토용 분석 패킷을 확인할 수 있습니다." };
+  const cards = [
+    {
+      label: "상담 목적",
+      value: consultationGoalLabel(context.goal),
+      meta: context.groupComparison ? "집단 비교 포함" : "단일 집단 중심"
+    },
+    {
+      label: "연구 설계",
+      value: studyDesignLabel(context.studyDesign),
+      meta: context.responseScale ? `${context.responseScale.categories}점 응답` : "응답 범위 확인 필요"
+    },
+    {
+      label: "사용 맥락",
+      value: scoreUseLabel(context.scoreUse),
+      meta: context.highStakes ? "안전 검토 필요" : "비진단 계획"
+    },
+    {
+      label: "판정",
+      value: risk.label,
+      meta: risk.body,
+      tone: risk.tone
+    }
+  ];
+
+  return `
+    <section class="consult-scorecard" aria-label="Consultation scorecard">
+      ${cards.map((card) => `
+        <article class="consult-scorecard-item ${escapeHtml(card.tone ?? "")}">
+          <span>${escapeHtml(card.label)}</span>
+          <strong>${escapeHtml(card.value)}</strong>
+          <p>${escapeHtml(card.meta)}</p>
+        </article>
+      `).join("")}
     </section>
   `;
 }
@@ -1026,27 +1073,27 @@ function renderConsultationDecisionBoard(consultation) {
   const cards = [
     {
       tone: "now",
-      label: "Now",
-      title: primary?.title ?? "설계 정보 보강",
+      label: "지금",
+      title: primary ? analysisDisplayTitle(primary) : "설계 정보 보강",
       body: primary?.rationale ?? "연구 목적, 구성개념, 문항 수, 표본 수를 먼저 입력해야 분석 계획을 만들 수 있습니다.",
-      meta: primary ? `${primary.priority} priority · ${primary.confidence} confidence` : "intake needed"
+      meta: primary ? `${priorityLabel(primary.priority)} · ${confidenceLabel(primary.confidence)}` : "입력 필요"
     },
     {
       tone: task?.tone ?? "next",
-      label: "Next",
+      label: "다음",
       title: task?.title ?? "연구 패킷 검토",
       body: task?.body ?? "현재 입력으로 생성된 연구 패킷과 R 템플릿을 확인하세요.",
-      meta: task?.fieldId ? "입력칸으로 이동 가능" : "review packet",
+      meta: task?.fieldId ? "입력칸으로 이동 가능" : "패킷 검토",
       fieldId: task?.fieldId
     },
     {
       tone: warning?.severity === "error" ? "danger" : "watch",
-      label: "Watch",
-      title: warning?.message ?? "자동 통과 기준은 없습니다",
+      label: "주의",
+      title: warning ? warningDisplayTitle(warning.message) : "자동 통과 기준은 없습니다",
       body: warning
         ? "이 조건은 추천 분석의 해석 범위와 실행 가능성을 제한합니다."
         : "적합도 지수와 신뢰도 계수는 절대적 합격 기준이 아니라 맥락 속에서 보고해야 합니다.",
-      meta: warning ? warning.severity : "boundary"
+      meta: warning ? warningSeverityLabel(warning.severity) : "해석 경계"
     }
   ];
 
@@ -1055,10 +1102,10 @@ function renderConsultationDecisionBoard(consultation) {
       ${cards.map((card) => `
         <article class="decision-card ${escapeHtml(card.tone)}">
           <span>${escapeHtml(card.label)}</span>
-          <strong>${escapeHtml(card.title)}</strong>
-          <p>${escapeHtml(card.body)}</p>
-          <div class="decision-card-footer">
-            <small>${escapeHtml(card.meta)}</small>
+              <strong>${escapeHtml(card.title)}</strong>
+              <p>${escapeHtml(card.body)}</p>
+              <div class="decision-card-footer">
+                <small>${escapeHtml(card.meta)}</small>
             ${card.fieldId ? `<button type="button" class="report-tool" data-report-action="focus_field" data-field-target="${escapeHtml(card.fieldId)}">입력</button>` : ""}
           </div>
         </article>
@@ -1091,9 +1138,10 @@ function renderConsultationPipeline(analyses) {
             <div class="pipeline-index">${String(index + 1).padStart(2, "0")}</div>
             <div>
               <div class="pipeline-heading">
-                <strong>${escapeHtml(analysis.title)}</strong>
-                <span>${escapeHtml(analysis.priority)} · ${escapeHtml(analysis.confidence)}</span>
+                <strong>${escapeHtml(analysisDisplayTitle(analysis))}</strong>
+                <span>${escapeHtml(priorityLabel(analysis.priority))} · ${escapeHtml(confidenceLabel(analysis.confidence))}</span>
               </div>
+              <p>${escapeHtml(analysis.rationale)}</p>
               <small>${escapeHtml(analysis.output)}</small>
             </div>
           </article>
@@ -1106,7 +1154,7 @@ function renderConsultationPipeline(analyses) {
 
 function renderConsultationChat(consultation) {
   const tasks = buildConsultationTaskQueue(consultation);
-  const path = consultation.recommendedAnalyses.slice(0, 4).map((analysis) => analysis.title).join(" → ");
+  const path = consultation.recommendedAnalyses.slice(0, 4).map((analysis) => analysisDisplayTitle(analysis)).join(" → ");
   const boundary = consultation.critic.mustNotDo[0] ?? consultation.agentBoundaries[0];
 
   return `
@@ -1143,6 +1191,96 @@ function renderConsultationChat(consultation) {
       </div>
     </section>
   `;
+}
+
+function analysisDisplayTitle(analysis) {
+  const labels = {
+    data_screening: "자료 품질 스크리닝",
+    reliability_validity: "신뢰도·타당도 근거 계획",
+    efa_dimensionality: "탐색적 차원성 점검",
+    ordinal_cfa: "서열형 CFA 측정모형 검증",
+    cfa: "CFA 측정모형 검증",
+    irt_polytomous: "다분문항 IRT 민감도 분석",
+    irt_binary: "이분문항 IRT 점검",
+    missing_data_plan: "결측 메커니즘·민감도 계획",
+    norms_cut_scores: "규준·컷오프 근거 계획",
+    longitudinal_change: "종단 변화·시점 동일성 점검",
+    multilevel_clustered: "군집·다층 자료 점검",
+    measurement_invariance: "측정동일성 검토",
+    dif_screening: "차별기능문항(DIF) 스크리닝",
+    adaptation_checklist: "번안·문화적합성 체크리스트"
+  };
+  return labels[analysis.id] ?? analysis.title;
+}
+
+function priorityLabel(priority) {
+  return {
+    high: "높은 우선순위",
+    medium: "중간 우선순위",
+    low: "낮은 우선순위"
+  }[priority] ?? priority;
+}
+
+function confidenceLabel(confidence) {
+  return {
+    high: "근거 높음",
+    medium: "근거 보통",
+    "medium-low": "근거 보통-낮음",
+    low: "근거 낮음"
+  }[confidence] ?? confidence;
+}
+
+function criticStatusLabel(status) {
+  return {
+    needs_review: "검토 필요",
+    ready_for_expert_review: "전문가 검토 준비"
+  }[status] ?? status;
+}
+
+function warningSeverityLabel(severity) {
+  return {
+    error: "차단",
+    flag: "주의",
+    info: "정보"
+  }[severity] ?? severity;
+}
+
+function warningDisplayTitle(message) {
+  return message
+    .replace("Generated code uses placeholder data frame and item IDs; replace them before execution.", "생성 코드의 데이터명과 문항 ID를 실제 값으로 교체해야 합니다.")
+    .replace("Several required design facts are missing; treat recommendations as provisional.", "필수 설계 정보가 부족해 추천은 잠정 상태입니다.")
+    .replace("High-stakes interpretation is outside the safe scope of this MVP without separate validation and governance.", "고위험 해석은 별도 검증과 거버넌스 없이는 안전 범위를 벗어납니다.");
+}
+
+function consultationGoalLabel(goal) {
+  return {
+    scale_development: "새 척도 개발",
+    scale_validation: "기존 척도 검증",
+    group_compare: "집단 비교",
+    cut_score: "컷오프/분류",
+    longitudinal: "변화 확인",
+    feedback_report: "개인 피드백"
+  }[goal] ?? "미선택";
+}
+
+function studyDesignLabel(design) {
+  return {
+    cross_sectional: "단일 시점",
+    pre_post: "사전-사후",
+    longitudinal: "종단 반복측정",
+    clustered: "군집 자료",
+    multilevel: "다층 자료"
+  }[design] ?? "미선택";
+}
+
+function scoreUseLabel(scoreUse) {
+  return {
+    research: "연구 보고",
+    personal_feedback: "개인 피드백",
+    organization_diagnosis: "조직 진단",
+    hiring: "채용/선발",
+    clinical: "임상/상담"
+  }[scoreUse] ?? "미선택";
 }
 
 function buildConsultationTaskQueue(consultation) {

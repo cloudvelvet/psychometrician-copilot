@@ -1008,6 +1008,65 @@ input:disabled {
   background: var(--red);
 }
 
+.consult-scorecard {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.consult-scorecard-item {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 13px;
+  box-shadow: var(--shadow-soft);
+}
+
+.consult-scorecard-item::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 3px;
+  height: 100%;
+  background: var(--teal);
+  content: "";
+}
+
+.consult-scorecard-item.warning::before {
+  background: var(--amber);
+}
+
+.consult-scorecard-item.danger::before {
+  background: var(--red);
+}
+
+.consult-scorecard-item.success::before {
+  background: var(--green);
+}
+
+.consult-scorecard-item span {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+}
+
+.consult-scorecard-item strong {
+  display: block;
+  margin-top: 7px;
+  line-height: 1.25;
+}
+
+.consult-scorecard-item p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .status-pill {
   display: inline-flex;
   min-height: 32px;
@@ -2373,6 +2432,7 @@ input:disabled {
   .evidence-grid,
   .action-grid,
   .decision-board,
+  .consult-scorecard,
   .report-hero,
   .agent-panel-header,
   .agent-grid,
