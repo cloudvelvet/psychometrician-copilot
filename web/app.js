@@ -18,6 +18,12 @@ const SAMPLE_CONTEXT = {
   purpose: "Validate an 18-item, 3-factor Likert questionnaire and prepare group-comparison checks.",
   construct: "workplace wellbeing",
   intendedUse: "research reporting and non-diagnostic feedback",
+  targetPopulation: "Korean office workers in participating organizations",
+  samplingFrame: "Three-company online survey panel",
+  adaptationStatus: "Korean-language administration; adaptation evidence needs documentation",
+  priorValidation: "Original 3-factor structure reported; target-population validation pending",
+  administrationMode: "Anonymous mobile self-report",
+  consequenceLevel: "low",
   itemType: "5-point Likert",
   responseScale: { min: 1, max: 5 },
   itemCount: 18,
@@ -54,6 +60,8 @@ const nodes = {
   analyzeDataButton: document.querySelector("#analyzeDataButton"),
   clearDataButton: document.querySelector("#clearDataButton"),
   consultForm: document.querySelector("#consultForm"),
+  adaptationStatusInput: document.querySelector("#adaptationStatusInput"),
+  administrationModeInput: document.querySelector("#administrationModeInput"),
   constructInput: document.querySelector("#constructInput"),
   consultCoach: document.querySelector("#consultCoach"),
   goalInput: document.querySelector("#goalInput"),
@@ -75,11 +83,13 @@ const nodes = {
   progressBar: document.querySelector("#progressBar"),
   progressText: document.querySelector("#progressText"),
   purposeInput: document.querySelector("#purposeInput"),
+  priorValidationInput: document.querySelector("#priorValidationInput"),
   resetButton: document.querySelector("#resetButton"),
   resultPanel: document.querySelector("#resultPanel"),
   sampleConsultButton: document.querySelector("#sampleConsultButton"),
   sampleDataButton: document.querySelector("#sampleDataButton"),
   sampleSizeInput: document.querySelector("#sampleSizeInput"),
+  samplingFrameInput: document.querySelector("#samplingFrameInput"),
   scaleMaxInput: document.querySelector("#scaleMaxInput"),
   scaleMeta: document.querySelector("#scaleMeta"),
   scaleMinInput: document.querySelector("#scaleMinInput"),
@@ -87,6 +97,8 @@ const nodes = {
   scaleTitle: document.querySelector("#scaleTitle"),
   scoreButton: document.querySelector("#scoreButton"),
   softwareInput: document.querySelector("#softwareInput"),
+  targetPopulationInput: document.querySelector("#targetPopulationInput"),
+  consequenceLevelInput: document.querySelector("#consequenceLevelInput"),
   tabButtons: [...document.querySelectorAll(".tab-button")],
   uploadGroupSelect: document.querySelector("#uploadGroupSelect"),
   uploadMappingList: document.querySelector("#uploadMappingList"),
@@ -792,6 +804,12 @@ function fillConsultationForm(context) {
   nodes.purposeInput.value = context.purpose ?? "";
   nodes.constructInput.value = context.construct ?? "";
   nodes.intendedUseInput.value = context.intendedUse ?? "";
+  nodes.targetPopulationInput.value = context.targetPopulation ?? "";
+  nodes.samplingFrameInput.value = context.samplingFrame ?? "";
+  nodes.adaptationStatusInput.value = context.adaptationStatus ?? "";
+  nodes.priorValidationInput.value = context.priorValidation ?? "";
+  nodes.administrationModeInput.value = context.administrationMode ?? "";
+  nodes.consequenceLevelInput.value = context.consequenceLevel ?? "low";
   nodes.itemTypeInput.value = context.itemType ?? "5-point Likert";
   nodes.scaleMinInput.value = context.responseScale?.min ?? 1;
   nodes.scaleMaxInput.value = context.responseScale?.max ?? 5;
@@ -824,6 +842,12 @@ function readConsultationForm() {
     purpose: nodes.purposeInput.value,
     construct: nodes.constructInput.value,
     intendedUse: nodes.intendedUseInput.value,
+    targetPopulation: nodes.targetPopulationInput.value,
+    samplingFrame: nodes.samplingFrameInput.value,
+    adaptationStatus: nodes.adaptationStatusInput.value,
+    priorValidation: nodes.priorValidationInput.value,
+    administrationMode: nodes.administrationModeInput.value,
+    consequenceLevel: nodes.consequenceLevelInput.value,
     itemType: nodes.itemTypeInput.value,
     responseScale: min !== null && max !== null ? { min, max } : null,
     itemCount: numberOrNull(nodes.itemCountInput.value),
@@ -872,6 +896,8 @@ function renderConsultation() {
 
       ${renderConsultationDecisionBoard(consultation)}
       ${renderOperationalPlan(consultation.operationalPlan)}
+      ${renderAcademicDefense(consultation.academicDefense)}
+      ${renderUseBoundaryPanel("consultation")}
       ${renderConsultationBrief(consultation, { completion, errors, flags })}
       ${renderConsultationScorecard(consultation, { completion, errors, flags })}
       ${renderConsultationPipeline(consultation.recommendedAnalyses)}
@@ -1065,6 +1091,139 @@ function renderOperationalPlan(plan) {
         <p>${escapeHtml(plan.escalation)}</p>
       </div>
     </section>
+  `;
+}
+
+function renderAcademicDefense(defense) {
+  return `
+    <details class="result-section result-annex academic-defense" open>
+      <summary class="annex-summary">
+        <div>
+          <p class="eyebrow">Advisor Defense</p>
+          <h3>교수 검토 대응</h3>
+          <span>포지셔닝, 근거 투명성, 검증 계획을 먼저 고정합니다.</span>
+        </div>
+        <strong>${defense.evidencePolicy.sourceCount}</strong>
+      </summary>
+      <div class="annex-body academic-defense-body">
+        <article class="defense-position">
+          <span>${escapeHtml(defense.positioning.label)}</span>
+          <strong>${escapeHtml(defense.positioning.statement)}</strong>
+          <p>${escapeHtml(defense.professorCaveat)}</p>
+        </article>
+        <div class="defense-grid">
+          ${defense.advisorQuestions.map((item) => `
+            <article class="defense-card">
+              <span>예상 질문</span>
+              <strong>${escapeHtml(item.question)}</strong>
+              <p>${escapeHtml(item.answer)}</p>
+            </article>
+          `).join("")}
+        </div>
+        <div class="validation-list">
+          ${defense.validationPlan.slice(0, 4).map((step, index) => `
+            <article class="validation-step">
+              <span>${String(index + 1).padStart(2, "0")}</span>
+              <div>
+                <strong>${escapeHtml(step.phase)}</strong>
+                <p>${escapeHtml(step.method)}</p>
+                <small>${escapeHtml(step.agreementMetric)} · ${escapeHtml(step.successThreshold)}</small>
+                <em>${escapeHtml(step.currentStatus)} · ${escapeHtml(step.failureAction)}</em>
+              </div>
+            </article>
+          `).join("")}
+        </div>
+        <div class="comparison-table-wrap">
+          <table class="comparison-table">
+            <thead>
+              <tr>
+                <th>비교 기준</th>
+                <th>정적 체크리스트</th>
+                <th>이 코파일럿</th>
+                <th>전문 컨설턴트</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${defense.comparisonMatrix.map((row) => `
+                <tr>
+                  <td>${escapeHtml(row.criterion)}</td>
+                  <td>${escapeHtml(row.staticChecklist)}</td>
+                  <td>${escapeHtml(row.thisCopilot)}</td>
+                  <td>${escapeHtml(row.consultant)}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+        <div class="defense-footnote">
+          <strong>근거 정책</strong>
+          <p>${escapeHtml(defense.evidencePolicy.caution)}</p>
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+function renderUseBoundaryPanel(mode) {
+  const rows = [
+    {
+      category: "허용",
+      why: mode === "score" ? "데모 척도 응답 경향 요약" : "연구 설계와 분석 전 체크리스트 정리",
+      evidence: "입력값, 원자료 검토, 전문가 확인",
+      review: "권장",
+      behavior: "계획·요약·경고를 표시"
+    },
+    {
+      category: "제한",
+      why: "집단 비교, 규준, 컷오프, 조직 피드백은 오해 가능성이 큼",
+      evidence: "측정동일성, DIF, 표본 대표성, 신뢰도·타당도 근거",
+      review: "필수",
+      behavior: "경고와 품질 게이트를 표시"
+    },
+    {
+      category: "금지",
+      why: "진단, 채용, 선발, 처치 결정은 별도 검증과 법적·윤리 절차가 필요",
+      evidence: "외부 타당화, 거버넌스, 동의·개인정보 절차",
+      review: "필수 및 앱 밖 승인",
+      behavior: "고위험 사용을 차단 또는 비진단 경계로 제한"
+    }
+  ];
+
+  return `
+    <details class="result-section result-annex use-boundary">
+      <summary class="annex-summary">
+        <div>
+          <p class="eyebrow">Allowed / Restricted / Prohibited</p>
+          <h3>사용 경계</h3>
+          <span>교수·윤리 검토에서 먼저 확인할 범위입니다.</span>
+        </div>
+        <strong>3</strong>
+      </summary>
+      <div class="annex-body comparison-table-wrap">
+        <table class="comparison-table">
+          <thead>
+            <tr>
+              <th>사용 범주</th>
+              <th>제한 이유</th>
+              <th>필요 근거</th>
+              <th>사람 검토</th>
+              <th>앱 동작</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map((row) => `
+              <tr>
+                <td>${escapeHtml(row.category)}</td>
+                <td>${escapeHtml(row.why)}</td>
+                <td>${escapeHtml(row.evidence)}</td>
+                <td>${escapeHtml(row.review)}</td>
+                <td>${escapeHtml(row.behavior)}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    </details>
   `;
 }
 
@@ -1388,6 +1547,11 @@ function consultationFieldMap(id) {
     purpose: "purposeInput",
     construct: "constructInput",
     intended_use: "intendedUseInput",
+    target_population: "targetPopulationInput",
+    sampling_frame: "samplingFrameInput",
+    adaptation_status: "adaptationStatusInput",
+    prior_validation: "priorValidationInput",
+    administration_mode: "administrationModeInput",
     item_count: "itemCountInput",
     sample_size: "sampleSizeInput",
     response_scale: "scaleMinInput",
@@ -1494,9 +1658,34 @@ function renderStudyPacket(consultation) {
           </article>
         ` : ""}
 
+        ${packet.academicDefense ? `
+          <article class="packet-card wide">
+            <div class="packet-card-title">
+              <span>06</span>
+              <h4>교수 검토 대응 메모</h4>
+            </div>
+            <div class="packet-operational">
+              <p><strong>${escapeHtml(packet.academicDefense.positioning.label)}</strong></p>
+              <p>${escapeHtml(packet.academicDefense.positioning.statement)}</p>
+              ${renderPacketChecklist(packet.academicDefense.differentiation)}
+              ${packet.academicDefense.comparisonMatrix.length > 0
+                ? renderPacketTable(
+                  ["비교 기준", "정적 체크리스트", "이 코파일럿", "전문 컨설턴트"],
+                  packet.academicDefense.comparisonMatrix.map((row) => [
+                    row.criterion,
+                    row.staticChecklist,
+                    row.thisCopilot,
+                    row.consultant
+                  ])
+                )
+                : ""}
+            </div>
+          </article>
+        ` : ""}
+
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>06</span>
+            <span>07</span>
             <h4>분석 순서</h4>
           </div>
           <ol class="packet-sequence">
@@ -1512,7 +1701,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>07</span>
+            <span>08</span>
             <h4>누락 정보</h4>
           </div>
           ${renderPacketChecklist(packet.missingInformation, "현재 추가 필수 정보는 없습니다. 그래도 실제 원자료의 결측과 범주 분포는 분석 전에 다시 확인하세요.")}
@@ -1520,7 +1709,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>08</span>
+            <span>09</span>
             <h4>보고문 체크리스트</h4>
           </div>
           ${renderPacketChecklist(packet.reportingChecklist)}
@@ -1528,7 +1717,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card">
           <div class="packet-card-title">
-            <span>09</span>
+            <span>10</span>
             <h4>다음 입력해야 할 정보</h4>
           </div>
           ${renderPacketChecklist(packet.nextInputs)}
@@ -1536,7 +1725,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card wide">
           <div class="packet-card-title">
-            <span>10</span>
+            <span>11</span>
             <h4>R 코드 템플릿</h4>
           </div>
           ${packet.codeTemplates.length === 0
@@ -1556,7 +1745,7 @@ function renderStudyPacket(consultation) {
 
         <article class="packet-card wide boundary-card">
           <div class="packet-card-title">
-            <span>11</span>
+            <span>12</span>
             <h4>에이전트 경계</h4>
           </div>
           ${renderPacketChecklist(packet.boundaryChecklist)}
@@ -1802,6 +1991,7 @@ function renderScoreResult() {
       ${renderScoreBrief(result, validity, scaleMin, scaleMax)}
       ${renderScoreActionRail(result)}
       ${renderScoreCounselingPanel(result, scaleMin, scaleMax)}
+      ${renderUseBoundaryPanel("score")}
 
       ${warnings.length > 0 ? `
         <section class="result-section warning-surface">
@@ -1869,6 +2059,7 @@ function renderUploadReport() {
       ${renderUploadBrief(analysis)}
       ${renderDatasetReadinessAgent(analysis.readiness)}
       ${renderUploadActions(analysis)}
+      ${renderUseBoundaryPanel("dataset")}
       ${renderUploadWarnings(analysis)}
       ${renderUploadSubscales(analysis)}
       ${renderUploadGroups(analysis)}

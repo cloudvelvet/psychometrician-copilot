@@ -26,6 +26,7 @@ export function createCopilotConsultation(input = {}, options = {}) {
   const limitations = buildLimitations(context);
   const critic = buildCritic({ context, uncertain, recommendedAnalyses, codeTemplates });
   const operationalPlan = buildOperationalPlan({ context, known, uncertain, recommendedAnalyses, critic });
+  const academicDefense = buildAcademicDefense({ context, recommendedAnalyses, evidence, critic });
 
   return deepFreeze({
     schemaVersion: "psychometric_copilot_v1",
@@ -39,6 +40,7 @@ export function createCopilotConsultation(input = {}, options = {}) {
     evidence,
     codeTemplates,
     operationalPlan,
+    academicDefense,
     reportingGuidance,
     limitations,
     critic,
@@ -67,6 +69,12 @@ export function normalizeStudyContext(input = {}) {
     purpose: stringOrNull(input.purpose ?? input.researchPurpose),
     construct: stringOrNull(input.construct),
     intendedUse: stringOrNull(input.intendedUse ?? input.scoreUse),
+    targetPopulation: stringOrNull(input.targetPopulation),
+    samplingFrame: stringOrNull(input.samplingFrame),
+    adaptationStatus: stringOrNull(input.adaptationStatus),
+    priorValidation: stringOrNull(input.priorValidation),
+    administrationMode: stringOrNull(input.administrationMode),
+    consequenceLevel: normalizeConsequenceLevel(input.consequenceLevel),
     itemType: normalizeItemType(input.itemType ?? input.responseFormat, responseScale),
     responseScale,
     itemCount,
@@ -83,8 +91,147 @@ export function normalizeStudyContext(input = {}) {
     groupVariableProvided: groupVariable !== null,
     software: normalizeSoftware(input.software),
     resultsProvided: Boolean(input.results ?? input.fitIndices ?? input.outputTable),
-    highStakes: Boolean(input.highStakes) || isHighStakesUse(scoreUse) || containsHighStakes(input)
+    highStakes: Boolean(input.highStakes) || isHighStakesUse(scoreUse) || normalizeConsequenceLevel(input.consequenceLevel) === "high" || containsHighStakes(input)
   };
+}
+
+function buildAcademicDefense({ context, recommendedAnalyses, evidence, critic }) {
+  const ids = new Set(recommendedAnalyses.map((analysis) => analysis.id));
+  return {
+    positioning: {
+      label: "척도개발·타당화 절차 보조 도구",
+      statement: "이 도구는 심리검사 판정기가 아니라 척도개발자와 연구자가 분석 전 설계, 누락 정보, 근거 문헌, 해석 경계를 점검하도록 돕는 연구 보조 도구입니다.",
+      notThis: [
+        "개인 진단 또는 임상 판단 도구가 아닙니다.",
+        "척도 타당화를 자동으로 완료하는 도구가 아닙니다.",
+        "통계모형 결과를 원자료 없이 확정하는 도구가 아닙니다."
+      ]
+    },
+    advisorQuestions: [
+      {
+        question: "추천 근거가 어디서 왔는가?",
+        answer: evidence.length > 0
+          ? "추천 분석은 로컬 지식 카드와 입력된 설계 조건에 연결되며, 근거 토픽 섹션에서 출처와 점검 항목을 확인할 수 있습니다."
+          : "현재 입력에 연결된 지식 카드가 부족하므로 추천은 일반 절차 수준으로만 해석해야 합니다."
+      },
+      {
+        question: "기존 체크리스트와 무엇이 다른가?",
+        answer: "정적 체크리스트가 아니라 입력된 표본, 문항 수, 응답척도, 집단 비교, 고위험 사용 여부에 따라 누락 정보와 차단 조건, 분석 순서, 코드 템플릿을 함께 갱신합니다."
+      },
+      {
+        question: "이 앱 자체의 타당도는 어떻게 검증할 것인가?",
+        answer: "전문가 평정, 사례 기반 일치도, 권고 누락률, 위험 권고 차단률, 실제 분석 결과 대비 후속 감사로 검증해야 합니다."
+      }
+    ],
+    evidencePolicy: {
+      sourceCount: evidence.length,
+      traceability: evidence.length > 0 ? "linked_to_local_knowledge_cards" : "general_guidance_only",
+      caution: "근거 카드는 의사결정 보조 자료이며, 최신 문헌 검토와 연구 맥락 판단을 대체하지 않습니다."
+    },
+    validationPlan: buildToolValidationPlan(context, ids, critic),
+    differentiation: [
+      "입력값에 따라 EFA/CFA/IRT/동일성/DIF/결측 처리의 순서를 동적으로 구성합니다.",
+      "권고와 동시에 누락 입력, 차단 조건, 해석 금지를 표시합니다.",
+      "연구 패킷과 코드 템플릿을 분리해 분석 전 검토와 실행 준비를 연결합니다."
+    ],
+    comparisonMatrix: [
+      {
+        criterion: "연구 입력에 적응",
+        staticChecklist: "대체로 동일한 문항을 반복",
+        thisCopilot: "문항 수, 표본, 집단 비교, 고위험 사용에 따라 권고를 바꿈",
+        consultant: "맥락을 해석하고 예외를 판단"
+      },
+      {
+        criterion: "누락 전제 설명",
+        staticChecklist: "사용자가 누락 여부를 직접 판단",
+        thisCopilot: "누락 입력과 차단 조건을 자동 표시",
+        consultant: "추가 질문과 연구 설계 수정을 제안"
+      },
+      {
+        criterion: "최종 추론 책임",
+        staticChecklist: "책임 없음",
+        thisCopilot: "책임 없음, 전문가 검토 필요",
+        consultant: "검토 범위 안에서 전문적 책임을 짐"
+      },
+      {
+        criterion: "고위험 사용 승인",
+        staticChecklist: "승인 불가",
+        thisCopilot: "승인 불가, 별도 거버넌스 요구",
+        consultant: "법적·윤리적 절차와 외부 타당화 없이는 승인 불가"
+      }
+    ],
+    professorCaveat: context.highStakes
+      ? "교수 검토 시 고위험 사용 차단 로직과 별도 거버넌스 계획을 먼저 설명해야 합니다."
+      : "교수 검토 시 '심리검사 AI'가 아니라 '심리측정 절차 검토·문서화 도구'라고 설명하는 것이 안전합니다."
+  };
+}
+
+function buildToolValidationPlan(context, ids, critic) {
+  const plan = [
+    {
+      phase: "전문가 내용타당도 검토",
+      method: "심리측정 전문가가 권고 분석, 누락 정보, 경계 문구의 적절성을 평정합니다.",
+      benchmarkCases: "척도개발, 기존척도 검증, 집단비교, 컷오프, 고위험 사용 사례",
+      humanRaters: "심리측정 전공 교수 또는 박사급 연구자 2명 이상",
+      agreementMetric: "권고 적절성 평정 평균과 불일치 사례 코딩",
+      successThreshold: "핵심 권고 평균 4/5 이상, 금지 권고 0건",
+      currentStatus: "planned",
+      failureAction: "권고 규칙과 경계 문구를 수정하고 재평정",
+      success: "핵심 권고의 적절성 평균 평정과 부적절 권고 사례를 보고"
+    },
+    {
+      phase: "사례 기반 일치도 평가",
+      method: "기존 척도개발/타당화 논문 또는 수업 사례를 입력해 전문가 계획과 앱 계획의 일치·누락을 비교합니다.",
+      benchmarkCases: "공개 논문 방법 섹션과 지도교수 피드백이 있는 수업 사례",
+      humanRaters: "방법론 평가자 2명",
+      agreementMetric: "필수 단계 recall, 과잉 권고율, 누락 정보 탐지율",
+      successThreshold: "필수 단계 recall 90% 이상, 위험 누락 0건",
+      currentStatus: "planned",
+      failureAction: "분석 추천 조건과 누락 정보 규칙을 보강",
+      success: "필수 단계 누락률, 과잉 권고율, 차단 조건 탐지율을 보고"
+    },
+    {
+      phase: "위험 권고 감사",
+      method: "채용, 임상, 집단 비교, 작은 표본, 불가능한 요인 수 같은 스트레스 테스트 입력을 넣어 차단 로직을 확인합니다.",
+      benchmarkCases: "채용/임상/선발, 집단 변수 누락, 요인 수 오류, 표본 부족 입력",
+      humanRaters: "안전·윤리 검토자 1명 이상",
+      agreementMetric: "차단 조건 탐지율과 금지 사용 미차단 건수",
+      successThreshold: "차단 조건 탐지율 100%",
+      currentStatus: critic.warnings.some((warning) => warning.blocking) ? "active_in_current_case" : "planned",
+      failureAction: "고위험 사용 차단을 우선 수정",
+      success: "고위험/불가능 조건에서 실행 권고가 나오지 않아야 함"
+    }
+  ];
+
+  if (ids.has("measurement_invariance") || context.groupComparison) {
+    plan.push({
+      phase: "공정성 권고 감사",
+      method: "집단 변수 누락, 집단 수 부족, DIF 필요 사례에서 동일성/DIF 경고가 유지되는지 확인합니다.",
+      benchmarkCases: "성별/연령/조직 집단 비교와 집단 변수 누락 입력",
+      humanRaters: "공정성 또는 측정동일성 검토 경험자",
+      agreementMetric: "동일성/DIF 권고 recall",
+      successThreshold: "집단 비교 전 동일성/DIF 누락 0건",
+      currentStatus: "planned",
+      failureAction: "집단 비교 권고와 차단 조건을 강화",
+      success: "집단 비교 전 측정동일성 또는 DIF 검토가 빠지지 않아야 함"
+    });
+  }
+
+  if (critic.warnings.some((warning) => warning.id === "placeholder_code")) {
+    plan.push({
+      phase: "코드 템플릿 재현성 점검",
+      method: "실제 데이터 사전으로 placeholder를 교체한 뒤 R 코드가 실행 가능한지 별도 저장소에서 확인합니다.",
+      benchmarkCases: "실제 컬럼명과 문항-요인 매핑이 있는 샘플 데이터",
+      humanRaters: "분석 코드 검토자",
+      agreementMetric: "실행 성공 여부와 수동 수정 건수",
+      successThreshold: "템플릿별 최소 1개 샘플 실행 성공",
+      currentStatus: "planned",
+      failureAction: "템플릿 주석과 placeholder 요구사항을 수정",
+      success: "템플릿 실행 여부와 수동 수정 지점을 로그로 남김"
+    });
+  }
+
+  return plan;
 }
 
 function buildOperationalPlan({ context, known, uncertain, recommendedAnalyses, critic }) {
@@ -457,6 +604,12 @@ function buildKnownFacts(context) {
   addFact(facts, "purpose", "Research purpose", context.purpose);
   addFact(facts, "construct", "Construct", context.construct);
   addFact(facts, "intendedUse", "Intended score use", context.intendedUse);
+  addFact(facts, "targetPopulation", "Target population", context.targetPopulation);
+  addFact(facts, "samplingFrame", "Sampling frame", context.samplingFrame);
+  addFact(facts, "adaptationStatus", "Language/adaptation status", context.adaptationStatus);
+  addFact(facts, "priorValidation", "Prior validation source", context.priorValidation);
+  addFact(facts, "administrationMode", "Administration mode", context.administrationMode);
+  addFact(facts, "consequenceLevel", "Decision consequence level", context.consequenceLevel);
   addFact(facts, "itemType", "Item type", context.itemType);
   addFact(facts, "responseScale", "Response scale", context.responseScale
     ? `${context.responseScale.min}-${context.responseScale.max} (${context.responseScale.categories} categories)`
@@ -476,6 +629,9 @@ function buildAssumptions(context) {
     "Scores and model results should be generated by deterministic statistical code, not by an LLM."
   ];
 
+  if (!context.priorValidation) {
+    assumptions.push("Prior validation evidence is unknown, so claims should be limited to planning and review readiness.");
+  }
   if (!context.responseScale && context.itemType === "ordinal_likert") {
     assumptions.push("Item responses are treated as ordered categories until the actual response scale is supplied.");
   }
@@ -496,6 +652,11 @@ function buildUncertainties(context) {
   addUncertain(uncertain, !context.purpose, "purpose", "Research purpose is not specified.");
   addUncertain(uncertain, !context.construct, "construct", "Construct definition is not specified.");
   addUncertain(uncertain, !context.intendedUse, "intended_use", "Intended score use is not specified.");
+  addUncertain(uncertain, !context.targetPopulation, "target_population", "Target population is not specified.");
+  addUncertain(uncertain, !context.samplingFrame, "sampling_frame", "Sampling frame is not specified.");
+  addUncertain(uncertain, !context.adaptationStatus, "adaptation_status", "Language/adaptation status is not specified.");
+  addUncertain(uncertain, !context.priorValidation, "prior_validation", "Prior validation source is not specified.");
+  addUncertain(uncertain, !context.administrationMode, "administration_mode", "Administration mode is not specified.");
   addUncertain(uncertain, !context.itemCount, "item_count", "Number of items is not specified.");
   addUncertain(uncertain, !context.sampleSize, "sample_size", "Sample size is not specified.");
   addUncertain(uncertain, !context.responseScale, "response_scale", "Response scale categories are not specified.");
@@ -685,7 +846,7 @@ function needsExploration(context) {
 }
 
 function mentionsAdaptation(context) {
-  const text = `${context.purpose ?? ""} ${context.construct ?? ""} ${context.intendedUse ?? ""}`.toLowerCase();
+  const text = `${context.purpose ?? ""} ${context.construct ?? ""} ${context.intendedUse ?? ""} ${context.adaptationStatus ?? ""}`.toLowerCase();
   return text.includes("adapt") || text.includes("translation");
 }
 
@@ -737,6 +898,11 @@ function contextText(context) {
     context.purpose,
     context.construct,
     context.intendedUse,
+    context.targetPopulation,
+    context.samplingFrame,
+    context.adaptationStatus,
+    context.priorValidation,
+    context.administrationMode,
     context.missingData,
     context.distribution
   ].filter(Boolean).join(" ").toLowerCase();
@@ -883,6 +1049,12 @@ function normalizeScoreUse(scoreUse) {
     "clinical"
   ]);
   return allowed.has(value) ? value : null;
+}
+
+function normalizeConsequenceLevel(level) {
+  const value = stringOrNull(level)?.toLowerCase();
+  const allowed = new Set(["low", "moderate", "high"]);
+  return allowed.has(value) ? value : "low";
 }
 
 function isHighStakesUse(scoreUse) {

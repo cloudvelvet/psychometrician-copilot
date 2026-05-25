@@ -39,6 +39,11 @@ test("copilot recommends ordinal CFA, IRT, invariance, and DIF for a grouped Lik
   assert.ok(consultation.operationalPlan.stakeholderTracks.some((track) => track.id === "hr_org" && track.fit === "primary"));
   assert.ok(consultation.operationalPlan.qualityGates.some((gate) => gate.id === "fairness_gate"));
   assert.ok(consultation.operationalPlan.deliverables.some((item) => item.includes("DIF")));
+  assert.equal(consultation.academicDefense.positioning.label, "척도개발·타당화 절차 보조 도구");
+  assert.ok(consultation.academicDefense.advisorQuestions.some((item) => item.question.includes("추천 근거")));
+  assert.ok(consultation.academicDefense.validationPlan.some((step) => step.phase.includes("사례 기반")));
+  assert.ok(consultation.academicDefense.validationPlan.every((step) => step.successThreshold));
+  assert.ok(consultation.academicDefense.comparisonMatrix.some((row) => row.criterion.includes("고위험")));
   assert.equal(Object.isFrozen(consultation), true);
 });
 
@@ -74,6 +79,8 @@ test("study packet organizes a fully specified grouped Likert study", () => {
   assert.ok(packet.codeTemplates.some((template) => template.id === "lavaan_ordinal_cfa"));
   assert.equal(packet.operationalPlan.decision, "provisional");
   assert.ok(packet.operationalPlan.deliverables.some((item) => item.includes("측정모형")));
+  assert.ok(packet.academicDefense.differentiation.some((item) => item.includes("누락 입력")));
+  assert.ok(packet.academicDefense.comparisonMatrix.some((row) => row.thisCopilot.includes("차단 조건")));
   assert.ok(packet.boundaryChecklist.some((item) => item.includes("R 코드 실행 결과가 아닙니다")));
   assert.equal(Object.isFrozen(packet), true);
 });
@@ -206,6 +213,32 @@ test("structured high-stakes use is blocked even when prose is neutral", () => {
   assert.ok(consultation.critic.warnings.some((warning) => warning.id === "high_stakes_scope"));
   assert.equal(consultation.operationalPlan.decision, "blocked");
   assert.ok(consultation.operationalPlan.qualityGates.some((gate) => gate.id === "governance_gate" && gate.state === "block"));
+  assert.match(consultation.academicDefense.professorCaveat, /고위험/);
+});
+
+test("academic context fields are captured and high consequence blocks use", () => {
+  const consultation = createCopilotConsultation({
+    goal: "feedback_report",
+    studyDesign: "cross_sectional",
+    scoreUse: "research",
+    purpose: "Prepare a feedback report.",
+    construct: "job fit",
+    intendedUse: "internal review",
+    targetPopulation: "Applicants",
+    samplingFrame: "Recruiting pool",
+    adaptationStatus: "Original language",
+    priorValidation: "None in target population",
+    administrationMode: "Online",
+    consequenceLevel: "high",
+    itemCount: 8,
+    sampleSize: 200,
+    responseScale: { min: 1, max: 5 }
+  });
+
+  assert.equal(consultation.context.targetPopulation, "Applicants");
+  assert.equal(consultation.context.highStakes, true);
+  assert.ok(consultation.known.some((fact) => fact.field === "priorValidation"));
+  assert.ok(consultation.critic.warnings.some((warning) => warning.id === "high_stakes_scope"));
 });
 
 test("knowledge retrieval returns reliability cautions for alpha questions", () => {

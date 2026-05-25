@@ -13,6 +13,7 @@ export function createStudyPacket(consultation) {
     variableManifest: buildVariableManifest(context),
     itemFactorMap: buildItemFactorMap(context),
     operationalPlan: buildPacketOperationalPlan(consultation.operationalPlan),
+    academicDefense: buildPacketAcademicDefense(consultation.academicDefense),
     analysisSequence: (consultation.recommendedAnalyses ?? []).map((analysis, index) => ({
       step: index + 1,
       title: analysis.title,
@@ -26,6 +27,21 @@ export function createStudyPacket(consultation) {
     nextInputs: buildNextInputs(consultation),
     boundaryChecklist: buildBoundaryChecklist(consultation)
   });
+}
+
+function buildPacketAcademicDefense(defense) {
+  if (!defense) {
+    return null;
+  }
+  return {
+    positioning: { ...(defense.positioning ?? {}) },
+    advisorQuestions: [...(defense.advisorQuestions ?? [])],
+    evidencePolicy: { ...(defense.evidencePolicy ?? {}) },
+    validationPlan: [...(defense.validationPlan ?? [])],
+    differentiation: [...(defense.differentiation ?? [])],
+    comparisonMatrix: [...(defense.comparisonMatrix ?? [])],
+    professorCaveat: defense.professorCaveat
+  };
 }
 
 function buildPacketOperationalPlan(plan) {

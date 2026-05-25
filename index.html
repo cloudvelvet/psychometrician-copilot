@@ -179,6 +179,46 @@
                 </label>
               </div>
 
+              <section class="structured-panel" aria-label="학술 검토 맥락">
+                <div class="structured-header">
+                  <div>
+                    <p class="eyebrow">Advisor Context</p>
+                    <h3>교수 검토용 맥락</h3>
+                  </div>
+                  <span>대상, 표집, 번안, 기존 근거를 분리해 기록합니다.</span>
+                </div>
+                <div class="form-grid">
+                  <label>
+                    <span>대상 집단</span>
+                    <input id="targetPopulationInput" type="text" placeholder="예: 국내 사무직 근로자">
+                  </label>
+                  <label>
+                    <span>표집틀</span>
+                    <input id="samplingFrameInput" type="text" placeholder="예: 3개 기업 온라인 패널">
+                  </label>
+                  <label>
+                    <span>언어/번안 상태</span>
+                    <input id="adaptationStatusInput" type="text" placeholder="예: 한국어 번안 후 역번역 검토 예정">
+                  </label>
+                  <label>
+                    <span>기존 타당화 근거</span>
+                    <input id="priorValidationInput" type="text" placeholder="예: 원척도 3요인 구조 보고, 국내 표본 미검증">
+                  </label>
+                  <label>
+                    <span>실시 방식</span>
+                    <input id="administrationModeInput" type="text" placeholder="예: 모바일 자기보고, 익명 응답">
+                  </label>
+                  <label>
+                    <span>결정 영향 수준</span>
+                    <select id="consequenceLevelInput">
+                      <option value="low">낮음: 연구·교육용</option>
+                      <option value="moderate">중간: 조직 피드백</option>
+                      <option value="high">높음: 개인 의사결정 영향</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
               <label>
                 <span>실제 문항 컬럼명</span>
                 <textarea id="itemIdsInput" rows="2" placeholder="예: wb_1, wb_2, wb_3_r, stress_1"></textarea>
