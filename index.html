@@ -185,13 +185,13 @@
                 </label>
               </div>
 
-              <section class="structured-panel" aria-label="학술 검토 맥락">
+              <section class="structured-panel" aria-label="연구 근거 메모">
                 <div class="structured-header">
                   <div>
-                    <p class="eyebrow">Evidence your advisor will ask about</p>
-                    <h3>지도교수가 물어볼 근거</h3>
+                    <p class="eyebrow">Evidence memo</p>
+                    <h3>연구 근거 메모</h3>
                   </div>
-                  <span>대상, 표집, 번안, 기존 근거를 분리해 기록합니다.</span>
+                  <span>처음에는 대상과 표집만 적어도 됩니다.</span>
                 </div>
                 <div class="form-grid">
                   <label>
@@ -202,27 +202,35 @@
                     <span>표집틀</span>
                     <input id="samplingFrameInput" type="text" placeholder="예: 3개 기업 온라인 패널">
                   </label>
-                  <label>
-                    <span>언어/번안 상태</span>
-                    <input id="adaptationStatusInput" type="text" placeholder="예: 한국어 번안 후 역번역 검토 예정">
-                  </label>
-                  <label>
-                    <span>기존 타당화 근거</span>
-                    <input id="priorValidationInput" type="text" placeholder="예: 원척도 3요인 구조 보고, 국내 표본 미검증">
-                  </label>
-                  <label>
-                    <span>실시 방식</span>
-                    <input id="administrationModeInput" type="text" placeholder="예: 모바일 자기보고, 익명 응답">
-                  </label>
-                  <label>
-                    <span>결정 영향 수준</span>
-                    <select id="consequenceLevelInput">
-                      <option value="low">낮음: 연구·교육용</option>
-                      <option value="moderate">중간: 조직 피드백</option>
-                      <option value="high">높음: 개인 의사결정 영향</option>
-                    </select>
-                  </label>
                 </div>
+                <details class="advanced-evidence">
+                  <summary>
+                    <span>지도교수 검토용 세부정보</span>
+                    <small>번안, 기존 근거, 실시 방식, 결정 영향 수준</small>
+                  </summary>
+                  <div class="form-grid">
+                    <label>
+                      <span>언어/번안 상태</span>
+                      <input id="adaptationStatusInput" type="text" placeholder="예: 한국어 번안 후 역번역 검토 예정">
+                    </label>
+                    <label>
+                      <span>기존 타당화 근거</span>
+                      <input id="priorValidationInput" type="text" placeholder="예: 원척도 3요인 구조 보고, 국내 표본 미검증">
+                    </label>
+                    <label>
+                      <span>실시 방식</span>
+                      <input id="administrationModeInput" type="text" placeholder="예: 모바일 자기보고, 익명 응답">
+                    </label>
+                    <label>
+                      <span>결정 영향 수준</span>
+                      <select id="consequenceLevelInput">
+                        <option value="low">낮음: 연구·교육용</option>
+                        <option value="moderate">중간: 조직 피드백</option>
+                        <option value="high">높음: 개인 의사결정 영향</option>
+                      </select>
+                    </label>
+                  </div>
+                </details>
               </section>
 
               <label>

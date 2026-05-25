@@ -550,6 +550,63 @@ h4 {
   text-align: right;
 }
 
+.advanced-evidence {
+  display: grid;
+  gap: 12px;
+}
+
+.advanced-evidence summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.advanced-evidence summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced-evidence summary span {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.advanced-evidence summary small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 750;
+  text-align: right;
+}
+
+.advanced-evidence summary::after {
+  content: "+";
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #e9f7f5;
+  color: var(--teal);
+  display: inline-grid;
+  place-items: center;
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.advanced-evidence[open] summary::after {
+  content: "-";
+}
+
+.advanced-evidence .form-grid {
+  margin-top: 12px;
+}
+
 label {
   display: grid;
   gap: 7px;
@@ -3140,6 +3197,7 @@ input:disabled {
   .scale-toolbar,
   .form-actions,
   .button-row,
+  .advanced-evidence summary,
   .mapping-header,
   .result-heading,
   .ai-panel-header,
@@ -3149,6 +3207,10 @@ input:disabled {
   .subscale-score {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .advanced-evidence summary small {
+    text-align: left;
   }
 
   .report-hero-aside {
