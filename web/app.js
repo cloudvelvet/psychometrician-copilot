@@ -1,7 +1,8 @@
 import { createCopilotConsultation } from "../src/copilot.js";
-import { cronbachAlpha } from "../src/reliability.js";
+import { analyzeCohortDataset, numericValues } from "../src/cohort-analysis.js";
 import { scoreAssessment } from "../src/score.js";
 import { createStudyPacket } from "../src/study-packet.js";
+import { parseUploadedFile, uniquifyHeaders } from "../src/upload-parser.js";
 
 const SCALE_FILES = [
   "affect-state-demo.json",
@@ -512,256 +513,6 @@ function renderUploadEmptyState() {
   });
 }
 
-async function parseUploadedFile(file) {
-  const extension = file.name.split(".").pop()?.toLowerCase();
-  if (extension === "xlsx") {
-    return parseXlsxFile(await file.arrayBuffer());
-  }
-  const text = await file.text();
-  return parseDelimitedText(text);
-}
-
-function parseDelimitedText(text) {
-  const rows = parseDelimitedRows(stripBom(text), detectDelimiter(text));
-  if (rows.length < 2) {
-    throw new Error("최소 헤더 1행과 데이터 1행이 필요합니다.");
-  }
-  const headers = uniquifyHeaders(rows[0].map((value) => String(value ?? "").trim()));
-  const body = rows.slice(1).map((row) => Object.fromEntries(headers.map((header, index) => [
-    header,
-    row[index] ?? ""
-  ])));
-  return { headers, rows: body };
-}
-
-function parseDelimitedRows(text, delimiter) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let inQuotes = false;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-    const next = text[index + 1];
-
-    if (char === '"') {
-      if (inQuotes && next === '"') {
-        cell += '"';
-        index += 1;
-      } else {
-        inQuotes = !inQuotes;
-      }
-      continue;
-    }
-
-    if (!inQuotes && char === delimiter) {
-      row.push(cell);
-      cell = "";
-      continue;
-    }
-
-    if (!inQuotes && (char === "\n" || char === "\r")) {
-      if (char === "\r" && next === "\n") {
-        index += 1;
-      }
-      row.push(cell);
-      if (row.some((value) => value !== "")) {
-        rows.push(row);
-      }
-      row = [];
-      cell = "";
-      continue;
-    }
-
-    cell += char;
-  }
-
-  row.push(cell);
-  if (row.some((value) => value !== "")) {
-    rows.push(row);
-  }
-  return rows;
-}
-
-function detectDelimiter(text) {
-  const sample = stripBom(text).split(/\r?\n/).slice(0, 10).join("\n");
-  const candidates = [",", "\t", ";"];
-  return candidates
-    .map((delimiter) => ({
-      delimiter,
-      count: [...sample].filter((char) => char === delimiter).length
-    }))
-    .sort((a, b) => b.count - a.count)[0]?.delimiter ?? ",";
-}
-
-async function parseXlsxFile(buffer) {
-  const entries = await readZipEntries(buffer);
-  const workbook = parseXml(await readZipText(entries, "xl/workbook.xml"));
-  const rels = parseXml(await readZipText(entries, "xl/_rels/workbook.xml.rels"));
-  const sheet = workbook.querySelector("sheet");
-  const relationId = sheet?.getAttribute("r:id");
-  if (!relationId) {
-    throw new Error("XLSX 첫 시트를 찾지 못했습니다.");
-  }
-
-  const relationship = [...rels.querySelectorAll("Relationship")]
-    .find((rel) => rel.getAttribute("Id") === relationId);
-  const target = relationship?.getAttribute("Target");
-  if (!target) {
-    throw new Error("XLSX 시트 관계 정보를 읽지 못했습니다.");
-  }
-
-  const worksheetPath = normalizeXlsxPath(target);
-  const sharedStrings = entries.has("xl/sharedStrings.xml")
-    ? parseSharedStrings(parseXml(await readZipText(entries, "xl/sharedStrings.xml")))
-    : [];
-  const worksheet = parseXml(await readZipText(entries, worksheetPath));
-  return parseWorksheetXml(worksheet, sharedStrings);
-}
-
-async function readZipEntries(buffer) {
-  const bytes = new Uint8Array(buffer);
-  const view = new DataView(buffer);
-  const eocdOffset = findEndOfCentralDirectory(view);
-  const recordCount = view.getUint16(eocdOffset + 10, true);
-  let offset = view.getUint32(eocdOffset + 16, true);
-  const entries = new Map();
-
-  for (let index = 0; index < recordCount; index += 1) {
-    if (view.getUint32(offset, true) !== 0x02014b50) {
-      throw new Error("XLSX ZIP 중앙 디렉터리를 읽지 못했습니다.");
-    }
-    const method = view.getUint16(offset + 10, true);
-    const compressedSize = view.getUint32(offset + 20, true);
-    const fileNameLength = view.getUint16(offset + 28, true);
-    const extraLength = view.getUint16(offset + 30, true);
-    const commentLength = view.getUint16(offset + 32, true);
-    const localHeaderOffset = view.getUint32(offset + 42, true);
-    const fileName = decodeUtf8(bytes.slice(offset + 46, offset + 46 + fileNameLength));
-    const localNameLength = view.getUint16(localHeaderOffset + 26, true);
-    const localExtraLength = view.getUint16(localHeaderOffset + 28, true);
-    const dataStart = localHeaderOffset + 30 + localNameLength + localExtraLength;
-    const compressed = bytes.slice(dataStart, dataStart + compressedSize);
-    entries.set(fileName.replaceAll("\\", "/"), {
-      method,
-      compressed
-    });
-    offset += 46 + fileNameLength + extraLength + commentLength;
-  }
-
-  const inflated = new Map();
-  for (const [name, entry] of entries) {
-    inflated.set(name, await inflateZipEntry(entry));
-  }
-  return inflated;
-}
-
-function findEndOfCentralDirectory(view) {
-  const minOffset = Math.max(0, view.byteLength - 65557);
-  for (let offset = view.byteLength - 22; offset >= minOffset; offset -= 1) {
-    if (view.getUint32(offset, true) === 0x06054b50) {
-      return offset;
-    }
-  }
-  throw new Error("XLSX ZIP 구조를 찾지 못했습니다.");
-}
-
-async function inflateZipEntry(entry) {
-  if (entry.method === 0) {
-    return entry.compressed;
-  }
-  if (entry.method !== 8) {
-    throw new Error("지원하지 않는 XLSX 압축 방식입니다.");
-  }
-  if (!("DecompressionStream" in window)) {
-    throw new Error("이 브라우저는 XLSX 압축 해제를 지원하지 않습니다. CSV로 저장해서 올려주세요.");
-  }
-  const stream = new Blob([entry.compressed]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function readZipText(entries, path) {
-  const bytes = entries.get(path);
-  if (!bytes) {
-    throw new Error(`${path} 파일을 XLSX 안에서 찾지 못했습니다.`);
-  }
-  return decodeUtf8(bytes);
-}
-
-function parseXml(text) {
-  const document = new DOMParser().parseFromString(text, "application/xml");
-  if (document.querySelector("parsererror")) {
-    throw new Error("XLSX XML을 읽지 못했습니다.");
-  }
-  return document;
-}
-
-function parseSharedStrings(document) {
-  return [...document.querySelectorAll("si")].map((item) => (
-    [...item.querySelectorAll("t")].map((node) => node.textContent ?? "").join("")
-  ));
-}
-
-function parseWorksheetXml(document, sharedStrings) {
-  const grid = [];
-  for (const cell of document.querySelectorAll("sheetData c")) {
-    const reference = cell.getAttribute("r") ?? "";
-    const { rowIndex, columnIndex } = parseCellReference(reference);
-    if (rowIndex < 0 || columnIndex < 0) {
-      continue;
-    }
-    grid[rowIndex] ??= [];
-    grid[rowIndex][columnIndex] = readCellValue(cell, sharedStrings);
-  }
-
-  const rows = grid
-    .filter(Boolean)
-    .map((row) => row.map((value) => value ?? ""));
-  if (rows.length < 2) {
-    throw new Error("XLSX 첫 시트에 헤더와 데이터 행이 필요합니다.");
-  }
-  const headers = uniquifyHeaders(rows[0].map((value) => String(value ?? "").trim()));
-  const body = rows.slice(1).map((row) => Object.fromEntries(headers.map((header, index) => [
-    header,
-    row[index] ?? ""
-  ])));
-  return { headers, rows: body };
-}
-
-function readCellValue(cell, sharedStrings) {
-  const type = cell.getAttribute("t");
-  if (type === "inlineStr") {
-    return [...cell.querySelectorAll("is t")].map((node) => node.textContent ?? "").join("");
-  }
-  const value = cell.querySelector("v")?.textContent ?? "";
-  if (type === "s") {
-    return sharedStrings[Number(value)] ?? "";
-  }
-  if (type === "b") {
-    return value === "1" ? "TRUE" : "FALSE";
-  }
-  return value;
-}
-
-function parseCellReference(reference) {
-  const match = reference.match(/^([A-Z]+)(\d+)$/i);
-  if (!match) {
-    return { rowIndex: -1, columnIndex: -1 };
-  }
-  const columnIndex = [...match[1].toUpperCase()].reduce((total, char) => (
-    total * 26 + char.charCodeAt(0) - 64
-  ), 0) - 1;
-  return {
-    rowIndex: Number(match[2]) - 1,
-    columnIndex
-  };
-}
-
-function normalizeXlsxPath(target) {
-  const path = target.replace(/^\/+/, "");
-  return path.startsWith("xl/") ? path : `xl/${path}`;
-}
-
 function inferUploadMappings(headers, rows) {
   return headers.map((header) => {
     const values = rows.map((row) => row[header]);
@@ -793,16 +544,6 @@ function normalizeUploadedRow(row, headers) {
   return Object.fromEntries(headers.map((header) => [header, row[header] ?? ""]));
 }
 
-function uniquifyHeaders(headers) {
-  const counts = new Map();
-  return headers.map((header, index) => {
-    const base = header || `column_${index + 1}`;
-    const count = counts.get(base) ?? 0;
-    counts.set(base, count + 1);
-    return count === 0 ? base : `${base}_${count + 1}`;
-  });
-}
-
 function buildSampleDataset() {
   return Array.from({ length: 24 }, (_, index) => ({
     respondent_id: `R${String(index + 1).padStart(2, "0")}`,
@@ -814,14 +555,6 @@ function buildSampleDataset() {
     stress_2_r: 1 + ((index + 2) % 5),
     stress_3: 3 + ((index + 1) % 3)
   }));
-}
-
-function stripBom(text) {
-  return text.replace(/^\uFEFF/, "");
-}
-
-function decodeUtf8(bytes) {
-  return new TextDecoder("utf-8").decode(bytes);
 }
 
 function fillConsultationForm(context) {
@@ -2218,132 +1951,30 @@ function renderUploadReport() {
 }
 
 function analyzeUploadedDataset() {
-  const selected = selectedUploadMappings();
   if (state.upload.rows.length === 0) {
     throw new Error("먼저 데이터 파일을 올려주세요.");
   }
+  const selected = selectedUploadMappings();
   if (selected.length === 0) {
     throw new Error("문항으로 사용할 컬럼을 하나 이상 선택하세요.");
   }
 
-  const scale = readUploadScale();
-  const method = nodes.uploadScoreMethodInput.value;
-  const groupColumn = nodes.uploadGroupSelect.value;
-  const totalCells = state.upload.rows.length * selected.length;
-  const factors = new Map();
-  for (const mapping of selected) {
-    const factor = mapping.factor || "total";
-    if (!factors.has(factor)) {
-      factors.set(factor, {
-        itemMappings: selected.filter((item) => (item.factor || "total") === factor),
-        rows: [],
-        values: []
-      });
-    }
-  }
-  let missingCellCount = 0;
-  let invalidCellCount = 0;
-  const allValues = [];
-  const allCompleteRows = [];
-  const groupSummaries = new Map();
-  const itemMissing = new Map(selected.map((mapping) => [mapping.column, 0]));
-
-  for (const row of state.upload.rows) {
-    const scoredRow = [];
-    let complete = true;
-    const group = groupColumn ? String(row[groupColumn] ?? "").trim() || "(blank)" : null;
-    const respondentValues = [];
-
-    for (const mapping of selected) {
-      const raw = parseNumericCell(row[mapping.column]);
-      if (raw === null) {
-        missingCellCount += 1;
-        itemMissing.set(mapping.column, (itemMissing.get(mapping.column) ?? 0) + 1);
-        complete = false;
-        continue;
-      }
-      if (raw < scale.min || raw > scale.max) {
-        invalidCellCount += 1;
-        complete = false;
-        continue;
-      }
-      const scored = mapping.reverse ? scale.min + scale.max - raw : raw;
-      scoredRow.push(scored);
-      respondentValues.push(scored);
-      allValues.push(scored);
-
-      factors.get(mapping.factor || "total").values.push(scored);
-    }
-
-    for (const [factor, summary] of factors) {
-      const factorValues = summary.itemMappings
-        .map((mapping) => {
-          const raw = parseNumericCell(row[mapping.column]);
-          if (raw === null || raw < scale.min || raw > scale.max) {
-            return null;
-          }
-          return mapping.reverse ? scale.min + scale.max - raw : raw;
-        });
-      if (factorValues.every((value) => value !== null)) {
-        summary.rows.push(factorValues);
-      }
-      factors.set(factor, summary);
-    }
-
-    if (complete) {
-      allCompleteRows.push(scoredRow);
-    }
-
-    if (group !== null) {
-      const current = groupSummaries.get(group) ?? { count: 0, values: [] };
-      current.count += 1;
-      current.values.push(...respondentValues);
-      groupSummaries.set(group, current);
-    }
-  }
-
-  const subscales = [...factors.entries()].map(([factor, summary]) => ({
-    id: factor,
-    label: factor,
-    itemCount: summary.itemMappings.length,
-    method,
-    respondentCount: summary.rows.length,
-    score: summarizeSubscaleScore(summary, method),
-    alpha: summary.itemMappings.length >= 2 ? cronbachAlpha(summary.rows) : null
-  }));
-
-  const missingItems = [...itemMissing.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 5);
-
-  return {
+  return analyzeCohortDataset({
     fileName: state.upload.fileName ?? "uploaded data",
-    respondentCount: state.upload.rows.length,
     headers: state.upload.headers,
-    itemCount: selected.length,
-    scale,
-    method,
-    groupColumn,
-    groupSummaries: [...groupSummaries.entries()].map(([group, summary]) => ({
-      group,
-      count: summary.count,
-      mean: summary.values.length > 0 ? round(mean(summary.values)) : null
-    })),
-    missingCellCount,
-    invalidCellCount,
-    totalCells,
-    missingRate: totalCells === 0 ? 0 : missingCellCount / totalCells,
-    overallMean: allValues.length > 0 ? round(mean(allValues)) : null,
-    overallAlpha: selected.length >= 2 ? cronbachAlpha(allCompleteRows) : null,
-    alphaRows: allCompleteRows.length,
-    subscales,
-    missingItems
-  };
+    rows: state.upload.rows,
+    mappings: state.upload.mappings,
+    scale: readUploadScale(),
+    method: nodes.uploadScoreMethodInput.value,
+    groupColumn: nodes.uploadGroupSelect.value
+  });
 }
 
 function renderUploadBrief(analysis) {
   const headline = analysis.invalidCellCount > 0
-    ? "범위 밖 응답을 먼저 확인하세요"
+    ? (analysis.nonNumericCellCount > 0
+      ? "범위 밖·비수치 응답을 먼저 확인하세요"
+      : "범위 밖 응답을 먼저 확인하세요")
     : analysis.missingRate > 0.15
       ? "결측 패턴 검토가 필요합니다"
       : "브라우저 안에서 코호트 요약을 계산했습니다";
@@ -2383,19 +2014,26 @@ function buildDatasetReadiness(analysis) {
     score -= penalty;
   };
 
+  const invalidDetail = analysis.nonNumericCellCount > 0 && analysis.outOfRangeCellCount > 0
+    ? `${analysis.invalidCellCount}개 셀이 범위 밖(${analysis.outOfRangeCellCount}) 또는 비수치(${analysis.nonNumericCellCount}) 값입니다.`
+    : analysis.nonNumericCellCount > 0
+      ? `${analysis.nonNumericCellCount}개 셀이 숫자가 아닌 잘못된 값입니다.`
+      : `${analysis.invalidCellCount}개 셀이 ${analysis.scale.min}-${analysis.scale.max} 범위를 벗어났습니다.`;
+  const invalidTitle = analysis.nonNumericCellCount > 0 ? "비수치·범위 밖 응답" : "범위 밖 응답";
+
   if (invalidRate > 0.01) {
     addIssue({
       severity: "blocker",
-      title: "범위 밖 응답",
-      body: `${analysis.invalidCellCount}개 셀이 ${analysis.scale.min}-${analysis.scale.max} 범위를 벗어났습니다.`,
+      title: invalidTitle,
+      body: invalidDetail,
       action: "원자료 코딩, 결측값 기호, 역채점 전 원점수 범위를 먼저 확인하세요.",
       penalty: 24
     });
   } else if (analysis.invalidCellCount > 0) {
     addIssue({
       severity: "caution",
-      title: "범위 밖 응답 소수",
-      body: `${analysis.invalidCellCount}개 셀이 응답 범위 밖입니다.`,
+      title: `${invalidTitle} 소수`,
+      body: invalidDetail,
       action: "해당 행과 문항을 확인하고 제외 기준을 기록하세요.",
       penalty: 10
     });
@@ -2771,7 +2409,13 @@ function renderUploadActions(analysis) {
 function renderUploadWarnings(analysis) {
   const warnings = [];
   if (analysis.invalidCellCount > 0) {
-    warnings.push(`${analysis.invalidCellCount}개 셀이 응답 범위 밖이라 제외되었습니다.`);
+    if (analysis.nonNumericCellCount > 0 && analysis.outOfRangeCellCount > 0) {
+      warnings.push(`${analysis.invalidCellCount}개 셀이 범위 밖(${analysis.outOfRangeCellCount}) 또는 비수치(${analysis.nonNumericCellCount}) 값이라 제외되었습니다.`);
+    } else if (analysis.nonNumericCellCount > 0) {
+      warnings.push(`${analysis.nonNumericCellCount}개 셀이 숫자가 아닌 값이라 제외되었습니다.`);
+    } else {
+      warnings.push(`${analysis.invalidCellCount}개 셀이 응답 범위 밖이라 제외되었습니다.`);
+    }
   }
   if (analysis.missingRate > 0.15) {
     warnings.push(`결측률이 ${formatPercent(analysis.missingRate)}입니다. 문항별/집단별 결측 패턴을 확인하세요.`);
@@ -2826,6 +2470,8 @@ function renderUploadGroups(analysis) {
     `;
   }
 
+  const scoreHeader = analysis.method === "sum" ? "합계 평균" : "평균";
+
   return `
     <section class="result-section">
       <h3>집단 요약</h3>
@@ -2833,13 +2479,13 @@ function renderUploadGroups(analysis) {
         <div class="data-table-row head">
           <span>집단</span>
           <span>N</span>
-          <span>평균</span>
+          <span>${scoreHeader}</span>
         </div>
         ${analysis.groupSummaries.map((group) => `
           <div class="data-table-row">
             <span>${escapeHtml(group.group)}</span>
             <span>${group.count}</span>
-            <span>${formatNullableNumber(group.mean)}</span>
+            <span>${formatNullableNumber(analysis.method === "sum" ? group.score : group.mean)}</span>
           </div>
         `).join("")}
       </div>
@@ -3210,46 +2856,6 @@ function readUploadScale() {
     throw new Error("응답 최솟값과 최댓값을 올바르게 입력하세요.");
   }
   return { min, max };
-}
-
-function parseNumericCell(value) {
-  if (value === null || value === undefined || String(value).trim() === "") {
-    return null;
-  }
-  const normalized = String(value).trim().replace(/,/g, "");
-  const number = Number(normalized);
-  return Number.isFinite(number) ? number : null;
-}
-
-function numericValues(values) {
-  return values
-    .map(parseNumericCell)
-    .filter((value) => value !== null);
-}
-
-function summarizeScore(values, method) {
-  if (values.length === 0) {
-    return null;
-  }
-  return round(method === "sum"
-    ? values.reduce((total, value) => total + value, 0)
-    : mean(values));
-}
-
-function summarizeSubscaleScore(summary, method) {
-  if (method === "sum") {
-    const rowSums = summary.rows.map((row) => row.reduce((total, value) => total + value, 0));
-    return rowSums.length > 0 ? round(mean(rowSums)) : null;
-  }
-  return summarizeScore(summary.values, "mean");
-}
-
-function mean(values) {
-  return values.reduce((total, value) => total + value, 0) / values.length;
-}
-
-function round(value, digits = 3) {
-  return Number(value.toFixed(digits));
 }
 
 function splitList(value) {

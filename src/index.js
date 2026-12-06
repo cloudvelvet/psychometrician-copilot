@@ -40,3 +40,18 @@ export {
 } from "./copilot.js";
 
 export { createStudyPacket } from "./study-packet.js";
+
+export {
+  parseDelimitedText,
+  parseDelimitedRows,
+  detectDelimiter,
+  parseXlsxBuffer,
+  normalizeXlsxPath,
+  parseCellReference
+} from "./upload-parser.js";
+
+export {
+  analyzeCohortDataset,
+  classifyNumericCell,
+  parseNumericCell
+} from "./cohort-analysis.js";
