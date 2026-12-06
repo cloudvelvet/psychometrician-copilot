@@ -88,11 +88,18 @@ function buildCfaTemplate(context, ordinal) {
     "library(lavaan)",
     "",
     "# Replace dat with your cleaned item-level data frame.",
-    `items <- ${items}`,
+    `items <- ${items}`
+  ];
+
+  if (Array.isArray(context.reverseItems) && context.reverseItems.length > 0) {
+    lines.push(`# Reverse-scored items from mapping: ${rVector(context.reverseItems)} — verify reverse coding is applied before modeling.`);
+  }
+
+  lines.push(
     "model <- '",
     model,
     "'"
-  ];
+  );
 
   if (ordinal) {
     lines.push(
@@ -308,6 +315,10 @@ function buildReliabilityTemplate(context, ordinal) {
     lines.push("# Compute alpha and omega per subscale rather than only across pooled multidimensional items.");
   }
 
+  if (Array.isArray(context.reverseItems) && context.reverseItems.length > 0) {
+    lines.push(`# Reverse-scored items from mapping: ${rVector(context.reverseItems)} — verify reverse coding is applied before modeling.`);
+  }
+
   lines.push(
     "alpha(dat[items])",
     ordinal ? "omega(dat[items], poly = TRUE)" : "omega(dat[items])"
@@ -323,6 +334,16 @@ function buildReliabilityTemplate(context, ordinal) {
 }
 
 function factorModel(context) {
+  const factorEntries = context.factorMap && typeof context.factorMap === "object"
+    ? Object.entries(context.factorMap).filter(([, items]) => Array.isArray(items) && items.length > 0)
+    : [];
+
+  if (factorEntries.length > 0) {
+    return factorEntries
+      .map(([factorName, items], index) => `  ${sanitizeRIdentifier(factorName, index)} =~ ${items.join(" + ")}`)
+      .join("\n");
+  }
+
   const factorCount = Math.max(1, context.expectedFactors);
   const buckets = Array.from({ length: factorCount }, () => []);
 
@@ -334,6 +355,22 @@ function factorModel(context) {
   return buckets
     .map((items, index) => `  f${index + 1} =~ ${items.join(" + ")}`)
     .join("\n");
+}
+
+function sanitizeRIdentifier(name, index) {
+  let cleaned = String(name ?? "")
+    .trim()
+    .replace(/[^A-Za-z0-9._\uAC00-\uD7A3]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+  if (!cleaned) {
+    return `f${index + 1}`;
+  }
+  if (/^(?:\d|\.\d)/.test(cleaned)) {
+    cleaned = `f_${cleaned}`;
+  }
+  return cleaned;
 }
 
 function rString(value) {

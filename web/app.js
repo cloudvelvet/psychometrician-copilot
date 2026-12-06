@@ -1,5 +1,5 @@
 import { createCopilotConsultation } from "../src/copilot.js";
-import { analyzeCohortDataset, numericValues } from "../src/cohort-analysis.js";
+import { analyzeCohortDataset, buildConsultationContextFromCohort, numericValues } from "../src/cohort-analysis.js";
 import { scoreAssessment } from "../src/score.js";
 import { createStudyPacket } from "../src/study-packet.js";
 import { parseUploadedFile, uniquifyHeaders } from "../src/upload-parser.js";
@@ -52,7 +52,12 @@ const state = {
     fileName: null,
     headers: [],
     rows: [],
-    mappings: []
+    mappings: [],
+    lastAnalysis: null
+  },
+  consultLinked: {
+    factorMap: null,
+    reverseItems: []
   }
 };
 
@@ -157,8 +162,17 @@ function setMode(mode) {
 
 function wireConsultation() {
   nodes.sampleConsultButton.addEventListener("click", () => {
+    state.consultLinked = { factorMap: null, reverseItems: [] };
     fillConsultationForm(SAMPLE_CONTEXT);
     renderConsultation();
+  });
+
+  nodes.itemIdsInput.addEventListener("input", () => {
+    state.consultLinked = { factorMap: null, reverseItems: [] };
+  });
+
+  nodes.expectedFactorsInput.addEventListener("input", () => {
+    state.consultLinked = { factorMap: null, reverseItems: [] };
   });
 
   nodes.consultForm.addEventListener("input", () => {
@@ -315,6 +329,24 @@ async function handleReportAction(button) {
   if (action === "edit_upload") {
     setMode("upload");
     document.querySelector("#uploadMode")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  if (action === "send_to_consult") {
+    if (!state.upload.lastAnalysis) {
+      return;
+    }
+    const nextContext = buildConsultationContextFromCohort(
+      state.upload.lastAnalysis,
+      readConsultationForm()
+    );
+    state.consultLinked = {
+      factorMap: nextContext.factorMap ?? null,
+      reverseItems: nextContext.reverseItems ?? []
+    };
+    fillConsultationForm(nextContext);
+    setMode("consult");
+    renderConsultation();
+    focusResultPanel();
   }
 }
 
@@ -427,7 +459,8 @@ function loadUploadedDataset({ fileName, headers, rows }) {
     fileName,
     headers: cleanHeaders,
     rows: cleanRows,
-    mappings: inferUploadMappings(cleanHeaders, cleanRows)
+    mappings: inferUploadMappings(cleanHeaders, cleanRows),
+    lastAnalysis: null
   };
 
   renderUploadMapping();
@@ -439,7 +472,8 @@ function resetUploadState() {
     fileName: null,
     headers: [],
     rows: [],
-    mappings: []
+    mappings: [],
+    lastAnalysis: null
   };
   nodes.dataFileInput.value = "";
   nodes.dataMappingPanel.hidden = true;
@@ -614,6 +648,8 @@ function readConsultationForm() {
     sampleSize: numberOrNull(nodes.sampleSizeInput.value),
     expectedFactors: numberOrNull(nodes.expectedFactorsInput.value),
     itemIds: itemIds.length > 0 ? itemIds : undefined,
+    factorMap: state.consultLinked.factorMap ?? undefined,
+    reverseItems: state.consultLinked.factorMap ? state.consultLinked.reverseItems : undefined,
     missingData: nodes.missingDataInput.value,
     distribution: nodes.distributionInput.value,
     groupComparison: grouped,
@@ -1912,6 +1948,7 @@ function renderUploadReport() {
   }
 
   analysis.readiness = buildDatasetReadiness(analysis);
+  state.upload.lastAnalysis = analysis;
   const statusClass = readinessStatusClass(analysis.readiness.status);
 
   nodes.resultPanel.innerHTML = `
@@ -1925,6 +1962,7 @@ function renderUploadReport() {
       </header>
 
       ${renderReportToolbar([
+        { label: "이 데이터로 분석 상담 · R 코드 생성", action: "send_to_consult" },
         { label: "요약 복사", action: "copy_brief" },
         { label: "경고 보기", action: "review_flags" },
         { label: "PDF 저장", action: "export_report" },
@@ -1945,6 +1983,7 @@ function renderUploadReport() {
       ${renderUploadWarnings(analysis)}
       ${renderUploadSubscales(analysis)}
       ${renderUploadGroups(analysis)}
+      ${renderUploadItemDiagnostics(analysis)}
       ${renderUploadPreview(analysis)}
     </article>
   `;
@@ -2153,6 +2192,37 @@ function buildDatasetReadiness(analysis) {
       body: `${highMissingItems.slice(0, 3).join(", ")} 문항의 결측률이 높습니다.`,
       action: "문항 표시 오류, 분기문항, 응답자 피로, 역문항 이해 문제를 점검하세요.",
       penalty: 10
+    });
+  }
+
+  if (analysis.negativeCitcItems?.length > 0) {
+    addIssue({
+      severity: "caution",
+      title: "음수 문항-총점 상관 (역채점 점검)",
+      body: `${analysis.negativeCitcItems.slice(0, 3).join(", ")} 문항의 수정 문항-총점 상관이 음수입니다.`,
+      action: "역채점 체크 여부, 문항 방향, 요인 배정을 확인하세요.",
+      penalty: 14
+    });
+  }
+
+  if (analysis.sparseCategoryItems?.length > 0) {
+    const sparseNames = analysis.sparseCategoryItems.slice(0, 3).map((item) => item.column).join(", ");
+    addIssue({
+      severity: "caution",
+      title: "희소·미사용 응답 범주",
+      body: `${sparseNames} 등 ${analysis.sparseCategoryItems.length}개 문항에 0건 또는 5% 미만 범주가 있습니다.`,
+      action: "서열형 CFA/다분상관 추정이 불안정할 수 있으므로 범주 병합 또는 분포 보고를 검토하세요.",
+      penalty: 10
+    });
+  }
+
+  if ((analysis.respondentQuality?.straightlineRate ?? 0) >= 0.1) {
+    addIssue({
+      severity: "caution",
+      title: "직선응답 비율 높음",
+      body: `${analysis.respondentQuality.straightlineCount}명(${formatPercent(analysis.respondentQuality.straightlineRate)})이 원응답 기준 동일 값 연속 패턴을 보였습니다.`,
+      action: "부주의 응답 제외 기준과 민감도 분석 계획을 기록하세요.",
+      penalty: 12
     });
   }
 
@@ -2426,6 +2496,15 @@ function renderUploadWarnings(analysis) {
   if (analysis.itemCount < 2) {
     warnings.push("신뢰도 계산에는 최소 2개 문항이 필요합니다.");
   }
+  if (analysis.negativeCitcItems?.length > 0) {
+    warnings.push(`음수 문항-총점 상관(${analysis.negativeCitcItems.slice(0, 3).join(", ")}): 역채점 누락 또는 오코딩 여부를 확인하세요.`);
+  }
+  if (analysis.sparseCategoryItems?.length > 0) {
+    warnings.push(`${analysis.sparseCategoryItems.length}개 문항에서 미사용(0건) 또는 희소(<5%) 응답 범주가 관찰되었습니다.`);
+  }
+  if ((analysis.respondentQuality?.straightlineRate ?? 0) >= 0.1) {
+    warnings.push(`원응답 기준 직선응답 패턴이 ${analysis.respondentQuality.straightlineCount}명(${formatPercent(analysis.respondentQuality.straightlineRate)})에서 감지되었습니다.`);
+  }
 
   return `
     <section class="result-section warning-surface">
@@ -2489,6 +2568,61 @@ function renderUploadGroups(analysis) {
           </div>
         `).join("")}
       </div>
+    </section>
+  `;
+}
+
+function renderUploadItemDiagnostics(analysis) {
+  const quality = analysis.respondentQuality ?? {
+    straightlineCount: 0,
+    straightlineRate: 0,
+    highMissingRespondentCount: 0,
+    highMissingRespondentRate: 0
+  };
+  const diagnostics = analysis.itemDiagnostics ?? [];
+
+  const summaryChips = [
+    `직선응답 ${quality.straightlineCount}명 (${formatPercent(quality.straightlineRate)})`,
+    `고결측(>20%) ${quality.highMissingRespondentCount}명 (${formatPercent(quality.highMissingRespondentRate)})`,
+    `음수 상관(r<0) ${analysis.negativeCitcItems?.length ?? 0}개`,
+    `희소 범주 문항 ${analysis.sparseCategoryItems?.length ?? 0}개`
+  ];
+
+  const rows = diagnostics.map((item) => {
+    const meanText = item.mean === null ? "N/A" : formatNullableNumber(item.mean);
+    const sdText = item.sd === null ? "N/A" : formatNullableNumber(item.sd);
+    const citcText = item.correctedItemTotal === null ? "N/A" : item.correctedItemTotal.toFixed(3);
+    const statusParts = [];
+    if (item.flags.includes("negative_citc")) {
+      statusParts.push("역채점 의심 (r<0)");
+    } else if (item.flags.includes("low_citc")) {
+      statusParts.push("낮은 상관 (r<.20)");
+    }
+    if (item.emptyCategories.length > 0) {
+      statusParts.push(`미사용 범주: ${item.emptyCategories.join(", ")}`);
+    }
+    if (item.sparseCategories.length > 0) {
+      statusParts.push(`희소(<5%): ${item.sparseCategories.join(", ")}`);
+    }
+
+    return [
+      `${item.column}${item.reverse ? " (R)" : ""}`,
+      item.factor,
+      `${meanText} (${sdText})`,
+      citcText,
+      statusParts.length > 0 ? statusParts.join(" · ") : "양호"
+    ];
+  });
+
+  return `
+    <section class="result-section">
+      <h3>문항·응답 품질 진단</h3>
+      <div class="chip-list">
+        ${summaryChips.map((chip) => `<span class="info-chip">${escapeHtml(chip)}</span>`).join("")}
+      </div>
+      ${rows.length > 0
+        ? renderPacketTable(["문항", "요인", "평균 (SD)", "수정 문항-총점 r", "범주·점검 상태"], rows)
+        : ""}
     </section>
   `;
 }

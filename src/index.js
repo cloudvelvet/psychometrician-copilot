@@ -52,6 +52,7 @@ export {
 
 export {
   analyzeCohortDataset,
+  buildConsultationContextFromCohort,
   classifyNumericCell,
   parseNumericCell
 } from "./cohort-analysis.js";

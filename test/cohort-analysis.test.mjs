@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeCohortDataset, classifyNumericCell, parseNumericCell } from "../src/index.js";
+import {
+  analyzeCohortDataset,
+  buildConsultationContextFromCohort,
+  classifyNumericCell,
+  parseNumericCell
+} from "../src/index.js";
 
 test("classifyNumericCell separates missing tokens from non-numeric invalid strings", () => {
   assert.deepEqual(classifyNumericCell(""), { kind: "missing", value: null });
@@ -106,4 +111,78 @@ test("analyzeCohortDataset supports sum scoring, reverse scoring, cronbachAlpha,
   assert.equal(analysis.nonNumericCellCount, 1);
   assert.equal(analysis.outOfRangeCellCount, 1);
   assert.equal(analysis.invalidCellCount, 2);
+});
+
+test("analyzeCohortDataset detects negative CITC, sparse/empty categories, raw straightlining, and high missingness", () => {
+  const rows = [];
+  // 23 varied respondents: q1, q2, q3 positively correlated; q4_unrev negatively correlated (un-reversed)
+  const variedLevels = [1, 2, 4];
+  for (let i = 0; i < 23; i += 1) {
+    const level = variedLevels[i % variedLevels.length]; // 1, 2, 4 (never 3 so raw never matches 6 - level)
+    rows.push({
+      grp: i % 2 === 0 ? "G1" : "G2",
+      q1: String(level),
+      q2: String(level),
+      q3_r: String(6 - level), // reverse-scored -> matches level (1, 2, 4)
+      q4_unrev: String(6 - level) // NOT marked reverse -> negatively correlated with q1..q3
+    });
+  }
+  // 1 raw straightliner: answers 5, 5, 5, 5 across mixed regular + reverse items
+  rows.push({ grp: "G1", q1: "5", q2: "5", q3_r: "5", q4_unrev: "5" });
+  // 1 high-missing respondent (>20% missing: 2/4 = 50% missing)
+  rows.push({ grp: "G2", q1: "3", q2: "", q3_r: "", q4_unrev: "3" });
+
+  const mappings = [
+    { column: "q1", include: true, reverse: false, factor: "wellbeing" },
+    { column: "q2", include: true, reverse: false, factor: "wellbeing" },
+    { column: "q3_r", include: true, reverse: true, factor: "wellbeing" },
+    { column: "q4_unrev", include: true, reverse: false, factor: "wellbeing" }
+  ];
+
+  const analysis = analyzeCohortDataset({
+    fileName: "diagnostics.csv",
+    headers: ["grp", "q1", "q2", "q3_r", "q4_unrev"],
+    rows,
+    mappings,
+    scale: { min: 1, max: 5 },
+    method: "mean",
+    groupColumn: "grp"
+  });
+
+  // q1 has 25 valid responses; categories 3 and 5 each appear once (1/25 = 4% < 5%) -> sparseCategories: [3, 5]
+  const q1Diag = analysis.itemDiagnostics.find((item) => item.column === "q1");
+  assert.ok(q1Diag.correctedItemTotal > 0.5);
+  assert.deepEqual(q1Diag.sparseCategories, [3, 5]);
+  assert.deepEqual(q1Diag.emptyCategories, []);
+
+  // q3_r has raw 1 and 3 never selected -> emptyCategories: [1, 3]
+  const q3Diag = analysis.itemDiagnostics.find((item) => item.column === "q3_r");
+  assert.deepEqual(q3Diag.emptyCategories, [1, 3]);
+
+  // q4_unrev is un-reversed, so its CITC is negative
+  const q4Diag = analysis.itemDiagnostics.find((item) => item.column === "q4_unrev");
+  assert.ok(q4Diag.correctedItemTotal < 0);
+  assert.ok(analysis.negativeCitcItems.includes("q4_unrev"));
+  assert.ok(q4Diag.flags.includes("negative_citc"));
+
+  assert.equal(analysis.respondentQuality.straightlineCount, 1);
+  assert.equal(analysis.respondentQuality.highMissingRespondentCount, 1);
+  assert.ok(analysis.sparseCategoryItems.some((item) => item.column === "q1"));
+  assert.deepEqual(analysis.factorMap, { wellbeing: ["q1", "q2", "q3_r", "q4_unrev"] });
+  assert.deepEqual(analysis.reverseItems, ["q3_r"]);
+
+  const context = buildConsultationContextFromCohort(analysis);
+  assert.equal(context.goal, "group_compare");
+  assert.equal(context.itemType, "5-point Likert");
+  assert.equal(context.sampleSize, 25);
+  assert.equal(context.itemCount, 4);
+  assert.equal(context.expectedFactors, 1);
+  assert.deepEqual(context.itemIds, ["q1", "q2", "q3_r", "q4_unrev"]);
+  assert.deepEqual(context.factorMap, { wellbeing: ["q1", "q2", "q3_r", "q4_unrev"] });
+  assert.deepEqual(context.reverseItems, ["q3_r"]);
+  assert.equal(context.groupVariable, "grp");
+  assert.deepEqual(context.groups, ["G1", "G2"]);
+  assert.match(context.missingData, /diagnostics\.csv/);
+  assert.match(context.distribution, /q4_unrev/);
+  assert.match(context.distribution, /straightlining/i);
 });

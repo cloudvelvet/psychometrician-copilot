@@ -66,14 +66,25 @@ export function createCopilotConsultation(input = {}, options = {}) {
 
 export function normalizeStudyContext(input = {}) {
   const responseScale = normalizeResponseScale(input.responseScale ?? input.scale);
-  const itemCount = positiveInteger(input.itemCount ?? input.numberOfItems ?? input.items?.length);
+  const factorMap = normalizeFactorMap(input.factorMap);
+  const reverseItems = normalizeStringList(input.reverseItems);
+  const factorItemIds = factorMap ? [...new Set(Object.values(factorMap).flat())] : [];
+  const hasExplicitInputItems = (Array.isArray(input.itemIds) && input.itemIds.length > 0) ||
+    (Array.isArray(input.items) && input.items.length > 0);
+  const itemCount = positiveInteger(input.itemCount ?? input.numberOfItems ?? input.items?.length) ??
+    (factorItemIds.length > 0 ? factorItemIds.length : null);
   const sampleSize = positiveInteger(input.sampleSize ?? input.n ?? input.respondents);
   const groups = normalizeGroups(input.groups);
   const groupComparison = Boolean(input.groupComparison ?? input.compareGroups ?? groups.length > 1);
   const groupVariable = stringOrNull(input.groupVariable);
-  const expectedFactors = positiveInteger(input.expectedFactors ?? input.factorCount);
-  const explicitItemIds = Array.isArray(input.itemIds) || Array.isArray(input.items);
-  const itemIds = normalizeItemIds(input.itemIds ?? input.items, itemCount);
+  const expectedFactors = positiveInteger(input.expectedFactors ?? input.factorCount) ??
+    (factorMap ? Object.keys(factorMap).length : null);
+  const explicitItemIds = Array.isArray(input.itemIds) || Array.isArray(input.items) || factorItemIds.length > 0;
+  const itemIds = hasExplicitInputItems
+    ? normalizeItemIds(input.itemIds ?? input.items, itemCount)
+    : factorItemIds.length > 0
+      ? factorItemIds
+      : normalizeItemIds(input.itemIds ?? input.items, itemCount);
   const goal = normalizeGoal(input.goal ?? input.consultationGoal);
   const studyDesign = normalizeStudyDesign(input.studyDesign ?? input.design);
   const scoreUse = normalizeScoreUse(input.scoreUse ?? input.useCase);
@@ -99,6 +110,8 @@ export function normalizeStudyContext(input = {}) {
     hasPriorTheory: input.hasPriorTheory ?? Boolean(expectedFactors),
     itemIds,
     itemIdsGenerated: itemIds.length > 0 && !explicitItemIds,
+    factorMap,
+    reverseItems,
     missingData: stringOrNull(input.missingData),
     distribution: stringOrNull(input.distribution),
     groups,
@@ -732,6 +745,14 @@ function buildKnownFacts(context) {
   addFact(facts, "itemCount", "Item count", context.itemCount);
   addFact(facts, "sampleSize", "Sample size", context.sampleSize);
   addFact(facts, "expectedFactors", "Expected factors", context.expectedFactors);
+  if (context.factorMap) {
+    addFact(
+      facts,
+      "factorMap",
+      "Factor mapping",
+      Object.entries(context.factorMap).map(([factor, items]) => `${factor} (${items.length})`).join(", ")
+    );
+  }
   addFact(facts, "groups", "Groups", context.groups.length > 0 ? context.groups.join(", ") : null);
   addFact(facts, "groupVariable", "Grouping variable", context.groupVariable);
   addFact(facts, "groupComparison", "Group comparison needed", context.groupComparison);
@@ -1106,6 +1127,35 @@ function normalizeSoftware(software) {
     return ["lavaan", "mirt", "psych", "semTools"];
   }
   return Array.isArray(software) ? software.map(String) : [String(software)];
+}
+
+function normalizeFactorMap(factorMap) {
+  if (!factorMap || typeof factorMap !== "object" || Array.isArray(factorMap)) {
+    return null;
+  }
+  const normalized = {};
+  for (const [rawFactor, rawItems] of Object.entries(factorMap)) {
+    const factor = stringOrNull(rawFactor);
+    if (!factor || !Array.isArray(rawItems)) {
+      continue;
+    }
+    const items = normalizeStringList(rawItems);
+    if (items.length > 0) {
+      normalized[factor] = items;
+    }
+  }
+  return Object.keys(normalized).length > 0 ? normalized : null;
+}
+
+function normalizeStringList(values) {
+  if (!Array.isArray(values)) {
+    return [];
+  }
+  return [...new Set(
+    values
+      .map((value) => stringOrNull(value))
+      .filter(Boolean)
+  )];
 }
 
 function normalizeItemIds(itemsOrIds, itemCount) {

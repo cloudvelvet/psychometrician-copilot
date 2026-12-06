@@ -156,3 +156,32 @@ test("EFA and reliability templates adapt correlation and poly options to item t
   )[0];
   assert.match(ordinalRel.code, /omega\(dat\[items\], poly = TRUE\)/);
 });
+
+test("CFA and invariance templates use explicit factorMap equations, sanitize names, and note reverseItems", () => {
+  const templates = buildCodeTemplates(
+    {
+      itemType: "ordinal_likert",
+      responseScale: { min: 1, max: 5, categories: 5 },
+      expectedFactors: 2,
+      itemIds: ["wb_1", "wb_2", "wb_3_r", "stress_1", "stress_2_r", "stress_3"],
+      factorMap: {
+        "1st factor": ["wb_1", "wb_2", "wb_3_r"],
+        stress: ["stress_1", "stress_2_r", "stress_3"]
+      },
+      reverseItems: ["wb_3_r", "stress_2_r"],
+      groupVariable: "dept"
+    },
+    ["ordinal_cfa", "measurement_invariance", "reliability_validity"]
+  );
+
+  const cfa = templates.find((t) => t.id === "lavaan_ordinal_cfa");
+  const inv = templates.find((t) => t.id === "semtools_measurement_invariance");
+  const rel = templates.find((t) => t.id === "psych_reliability");
+
+  assert.match(cfa.code, /f_1st_factor =~ wb_1 \+ wb_2 \+ wb_3_r/);
+  assert.match(cfa.code, /stress =~ stress_1 \+ stress_2_r \+ stress_3/);
+  assert.match(cfa.code, /Reverse-scored items from mapping: c\("wb_3_r", "stress_2_r"\)/);
+  assert.match(inv.code, /f_1st_factor =~ wb_1 \+ wb_2 \+ wb_3_r/);
+  assert.match(inv.code, /stress =~ stress_1 \+ stress_2_r \+ stress_3/);
+  assert.match(rel.code, /Reverse-scored items from mapping/);
+});

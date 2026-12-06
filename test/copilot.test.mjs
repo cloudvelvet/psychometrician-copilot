@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import {
+  analyzeCohortDataset,
+  buildConsultationContextFromCohort,
   createCopilotConsultation,
   createStudyPacket,
   listKnowledgeTopics,
@@ -335,4 +337,47 @@ test("Mplus SEM book note is retrievable", () => {
   const hits = retrieveKnowledge("Mplus syntax categorical missing estimator 구조방정식");
 
   assert.equal(hits[0].id, "kb_mplus_sem_templates");
+});
+
+test("end-to-end cohort analysis handoff flows real factorMap and reverseItems into consultation and study packet", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
+    grp: index % 2 === 0 ? "A" : "B",
+    wb_1: 1 + (index % 5),
+    wb_2_r: 5 - (index % 5),
+    st_1: 2 + (index % 4),
+    st_2: 1 + ((index + 1) % 5)
+  }));
+  const mappings = [
+    { column: "wb_1", include: true, reverse: false, factor: "wellbeing" },
+    { column: "wb_2_r", include: true, reverse: true, factor: "wellbeing" },
+    { column: "st_1", include: true, reverse: false, factor: "stress" },
+    { column: "st_2", include: true, reverse: false, factor: "stress" }
+  ];
+
+  const analysis = analyzeCohortDataset({
+    fileName: "handoff.csv",
+    headers: ["grp", "wb_1", "wb_2_r", "st_1", "st_2"],
+    rows,
+    mappings,
+    scale: { min: 1, max: 5 },
+    groupColumn: "grp"
+  });
+  const context = buildConsultationContextFromCohort(analysis, {
+    purpose: "Validate wellbeing and stress subscales",
+    construct: "wellbeing and stress",
+    intendedUse: "research report"
+  });
+  const consultation = createCopilotConsultation(context);
+  const packet = createStudyPacket(consultation);
+
+  const cfa = consultation.codeTemplates.find((t) => t.id === "lavaan_ordinal_cfa");
+  assert.ok(cfa);
+  assert.match(cfa.code, /wellbeing =~ wb_1 \+ wb_2_r/);
+  assert.match(cfa.code, /stress =~ st_1 \+ st_2/);
+  assert.ok(consultation.known.some((fact) => fact.field === "factorMap" && fact.value.includes("wellbeing (2)")));
+
+  const reverseRow = packet.itemFactorMap.find((row) => row.item === "wb_2_r");
+  assert.equal(reverseRow.factor, "wellbeing");
+  assert.equal(reverseRow.status, "업로드 매핑");
+  assert.equal(reverseRow.direction, "역채점");
 });

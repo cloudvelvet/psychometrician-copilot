@@ -162,6 +162,33 @@ function buildItemFactorMap(context) {
     return [];
   }
 
+  const reverseSet = new Set(context.reverseItems ?? []);
+  const factorEntries = context.factorMap && typeof context.factorMap === "object"
+    ? Object.entries(context.factorMap)
+    : [];
+
+  if (factorEntries.length > 0) {
+    const itemToFactor = new Map();
+    for (const [factor, items] of factorEntries) {
+      if (!Array.isArray(items)) {
+        continue;
+      }
+      for (const item of items) {
+        if (!itemToFactor.has(item)) {
+          itemToFactor.set(item, factor);
+        }
+      }
+    }
+
+    return context.itemIds.map((item) => ({
+      item,
+      factor: itemToFactor.get(item) ?? "unassigned",
+      status: context.itemIdsGenerated ? "템플릿" : "업로드 매핑",
+      direction: reverseSet.has(item) ? "역채점" : "정방향",
+      note: "업로드 매핑에서 가져온 요인/역채점 정보입니다. 실제 설문지 코드북과 최종 대조하세요."
+    }));
+  }
+
   const factorLabels = context.expectedFactors
     ? range(1, context.expectedFactors).map((index) => `factor_${index}`)
     : ["factor_pending"];
@@ -174,7 +201,7 @@ function buildItemFactorMap(context) {
       item,
       factor: factorLabels[factorIndex],
       status: placeholder ? "템플릿" : "확인 필요",
-      direction: "정방향 가정",
+      direction: reverseSet.has(item) ? "역채점" : "정방향 가정",
       note: placeholder
         ? "placeholder mapping: 실제 문항-요인표와 역채점 정보로 교체하세요."
         : "요인 배정과 역채점 여부를 연구자가 확인하세요."
