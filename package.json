@@ -7,7 +7,7 @@
   "scripts": {
     "kb:build": "node bin/build-kb.mjs",
     "build": "npm run kb:build && node bin/build-static.mjs",
-    "test": "npm run kb:build && node --test && node --check web/app.js && node --check src/copilot.js && node --check src/score.js && node --check src/code-templates.js && node --check src/upload-parser.js && node --check src/cohort-analysis.js && node --check knowledge/topics.js && node --check knowledge/standards-2014.js && node --check knowledge/generated-kb.js",
+    "test": "npm run kb:build && node --test && node bin/check-syntax.mjs",
     "web": "npm run kb:build && node bin/serve-web.mjs",
     "consult": "npm run kb:build && node bin/copilot.mjs"
   },

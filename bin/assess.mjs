@@ -34,8 +34,12 @@ async function ask(prompt) {
     return rl.question(prompt);
   }
 
+  if (pipedIndex >= pipedAnswers.length) {
+    throw new Error("Unexpected end of piped input.");
+  }
+
   output.write(prompt);
-  const answer = pipedAnswers[pipedIndex] ?? "";
+  const answer = pipedAnswers[pipedIndex];
   pipedIndex += 1;
   output.write(`${answer}\n`);
   return answer;
